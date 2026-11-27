@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1795798938982,
+      "tag": "0000_sloppy_ikaris",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1795800461939,
+      "tag": "0001_burly_revanche",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1795801151282,
+      "tag": "0002_audit_append_only",
+      "breakpoints": true
+    }
+  ]
+}

@@ -18,6 +18,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: compras
+          MYSQL_USER: compras_app
+          MYSQL_PASSWORD: compras_app_test
+          MYSQL_ROOT_PASSWORD: root_test
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -proot_test --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+          --health-start-period=30s
+
+    env:
+      # Runtime: usuario de aplicación con DML acotado (compras_app).
+      DATABASE_URL: mysql://compras_app:compras_app_test@127.0.0.1:3306/compras
+      # Migraciones y seed: root para poder hacer DDL.
+      DATABASE_MIGRATION_URL: mysql://root:root_test@127.0.0.1:3306/compras
+      # db:grants y limpieza de integración: administrador de MySQL.
+      DATABASE_ADMIN_URL: mysql://root:root_test@127.0.0.1:3306/compras
+      # Habilita el helper que dropea temporalmente el trigger de auditoría
+      # para limpiar filas de test. Solo en la base `compras` de CI.
+      ALLOW_DESTRUCTIVE_DB_TESTS: '1'
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +68,21 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Migrar base de datos
+        run: npm run db:migrate
+
+      - name: Aplicar permisos runtime
+        run: npm run db:grants
+
+      - name: Seed de unidades
+        run: npm run db:seed
+
+      # Control primario: falla si faltan los triggers append-only. Si no hay
+      # admin (Hostinger), db:grants se omite pero este paso sigue siendo
+      # obligatorio porque valida los triggers.
+      - name: Verificar seguridad de la base
+        run: npm run db:verify-security
 
       - name: Tests
         run: npm test

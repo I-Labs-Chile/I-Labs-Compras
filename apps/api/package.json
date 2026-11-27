@@ -10,15 +10,25 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "NODE_ENV=production node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:grants": "tsx src/db/grants.ts",
+    "db:seed": "tsx src/db/seed.ts",
+    "db:verify-security": "tsx src/db/verify-security.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@ilabs/compras-shared": "*",
-    "hono": "^4.13.23"
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "mysql2": "^3.24.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { getEnv } from './config/env.js';
+import { closeDb } from './db/client.js';
 import { registerWebApp, WEB_DIST_PATH } from './static.js';
+
+// Valida el entorno al arrancar: en producción sin DATABASE_URL se falla acá.
+getEnv();
 
 const isProduction = process.env['NODE_ENV'] === 'production';
 
@@ -69,8 +74,14 @@ function shutdown(signal: NodeJS.Signals): void {
 
   forceExit.unref();
 
-  server.close((error) => {
-    clearTimeout(forceExit);
+  server.close(async (error) => {
+    try {
+      await closeDb();
+    } catch (dbError) {
+      console.error('[api] Error al cerrar la base de datos:', dbError);
+    } finally {
+      clearTimeout(forceExit);
+    }
 
     if (error) {
       console.error('[api] Error al cerrar el servidor:', error);

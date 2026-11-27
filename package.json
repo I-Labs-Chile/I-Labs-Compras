@@ -23,6 +23,11 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run build -w @ilabs/compras-shared && npm run typecheck -w @ilabs/compras-api && npm run typecheck -w @ilabs/compras-web",
     "test": "npm run build -w @ilabs/compras-shared && npm test -w @ilabs/compras-api",
+    "db:generate": "npm run db:generate -w @ilabs/compras-api",
+    "db:migrate": "npm run db:migrate -w @ilabs/compras-api",
+    "db:grants": "npm run db:grants -w @ilabs/compras-api",
+    "db:seed": "npm run db:seed -w @ilabs/compras-api",
+    "db:verify-security": "npm run db:verify-security -w @ilabs/compras-api",
     "audit": "npm audit --omit=dev --audit-level=high"
   },
   "devDependencies": {

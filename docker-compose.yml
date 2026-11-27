@@ -8,6 +8,12 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
+      # Los triggers append-only requieren SUPER cuando el binary log está
+      # activo (MySQL 8 lo activa por defecto). En local el migrador no es
+      # root, así que habilitamos esta excepción de desarrollo. En producción
+      # el DDL de triggers debe ejecutarse con un usuario con SUPER (root del
+      # panel) o con esta variable habilitada por el proveedor.
+      - --log-bin-trust-function-creators=1
     environment:
       # Credenciales SOLO para desarrollo local. Nunca usar en producción.
       MYSQL_DATABASE: compras

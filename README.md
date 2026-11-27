@@ -4,8 +4,9 @@ Aplicación interna de compras de i-labs: solicitudes, tablero de compras y
 historial de solicitudes cerradas. Se despliega en `compras.i-labs.cl`
 (Hostinger Business) y solo debe ser usada por trabajadores de i-labs.
 
-> **Estado:** Slice 1 (scaffold). Hay shell visual, health check y CI, pero
-> todavía no hay autenticación, base de datos, migraciones, MCP ni deploy.
+> **Estado:** Slice 2 (esquema y base de datos). Hay shell visual, health
+> check, esquema MySQL con Drizzle, migraciones, seed de unidades, readiness y
+> CI con MySQL. Todavía no hay autenticación, API de solicitudes, MCP ni deploy.
 
 ## Stack
 
@@ -13,9 +14,9 @@ historial de solicitudes cerradas. Se despliega en `compras.i-labs.cl`
 - **Backend:** Hono + TypeScript ESM, servido con `@hono/node-server`.
 - **Frontend:** React 19 + Vite + TypeScript + React Router.
 - **Compartido:** Zod 4 y tipos comunes en `packages/shared`.
-- **Tests:** Vitest sobre la app Hono (`app.request`).
+- **Tests:** Vitest sobre la app Hono (`app.request`) + integración MySQL.
 - **Calidad:** TypeScript estricto, ESLint flat config y Prettier.
-- **Base de datos (siguiente slice):** MySQL 8.4 + Drizzle.
+- **Base de datos:** MySQL 8.4 + Drizzle ORM (`drizzle-orm`/`mysql2`).
 - **Target de ejecución:** Node.js 22 (Hostinger). Local: Node 22 o superior.
 
 ## Estructura
@@ -24,8 +25,11 @@ historial de solicitudes cerradas. Se despliega en `compras.i-labs.cl`
 .
 ├── apps/
 │   ├── api/                 # Hono + TypeScript ESM
-│   │   ├── src/app.ts       # app testeable (secure headers + health)
-│   │   ├── src/index.ts     # servidor, puerto, shutdown
+│   │   ├── src/app.ts       # app testeable (secure headers + health + ready)
+│   │   ├── src/index.ts     # servidor, puerto, shutdown (cierra pool DB)
+│   │   ├── src/config/      # env Zod y carga opcional de .env
+│   │   ├── src/db/          # schema, cliente lazy, migrador y seed
+│   │   ├── drizzle/         # migraciones SQL versionadas
 │   │   └── src/static.ts    # build web + fallback SPA
 │   └── web/                 # React + Vite
 │       ├── src/components/  # AppShell
@@ -80,55 +84,187 @@ archivos, procesos o base de datos compartida. Si se exige aislamiento fuerte,
 la decisión correcta es un **VPS o contenedores dedicados**, no Business.
 Esto debe revisarse antes de mover datos reales.
 
+### Exposición pública
+
+Exponer la app en `compras.i-labs.cl` (Internet accesible, sin VPN ni IP
+allowlist en el hosting compartido) es una **decisión aceptada** del proyecto.
+No se considera una omisión: se mitiga en el deploy con autenticación fuerte
+(magic link corporativo + sesión con cookies seguras), **rate limiting** en los
+endpoints sensibles y **WAF** (reglas del proveedor o Cloudflare) delante del
+dominio. Estos controles deben estar activos antes de cargar datos reales.
+
 ## Desarrollo local
 
-Requisitos: Node.js 22 o superior y npm. Docker es opcional en este slice:
-MySQL todavía no se usa.
+Requisitos: Node.js 22 o superior, npm y Docker (para MySQL local).
 
 ```bash
 npm install
 cp .env.example .env   # completar solo localmente; .env está ignorado por git
+docker compose up -d mysql
+# esperar a que el healthcheck pase: docker compose ps
+npm run db:migrate   # DDL + triggers con DATABASE_MIGRATION_URL
+npm run db:grants    # quita DDL al runtime (obligatorio antes del deploy)
+npm run db:seed      # upsert de unidades con DATABASE_MIGRATION_URL
+npm run db:verify-security  # gate fail-closed: triggers, cuerpo, DDL y base
 npm run dev
 ```
 
 - Web: http://localhost:5173 (proxy `/api` hacia la API).
-- API: http://localhost:3000/api/health.
-- MySQL opcional: `docker compose up -d mysql` (puerto local 3307). El
-  compose crea el usuario local `compras`; el init de `docker/mysql/init`
-  crea `compras_app`, que es el usuario acotado que usa `DATABASE_URL`.
+- API: http://localhost:3000/api/health y http://localhost:3000/api/ready.
+- MySQL local: `docker compose up -d mysql` (puerto 3307). El compose crea el
+  usuario `compras`; el init de `docker/mysql/init` crea `compras_app`, que es
+  el usuario acotado que usa `DATABASE_URL`.
 
-No se debe crear ni commitear un `.env` real. En este slice la app no lee la
-base de datos.
+No se debe crear ni commitear un `.env` real. La API no abre conexiones al
+importar (`getPool` es lazy) y `/api/health` sigue funcionando sin MySQL. Si
+`DATABASE_URL` falta, `/api/ready` responde 503 y los comandos de base fallan
+solo al usarla.
+
+### Base de datos y migraciones
+
+- `apps/api/src/db/schema.ts` es la fuente de verdad del esquema.
+- `apps/api/drizzle/` contiene las migraciones SQL versionadas. Se generan con
+  `npm run db:generate`; revisar el SQL antes de commitear.
+- `npm run db:migrate` aplica migraciones pendientes con el migrador
+  programático de Drizzle. La migración `0002_audit_append_only` instala los
+  triggers que hacen la auditoría append-only y es reintentable: dropea con
+  `IF EXISTS` antes de crear, así una ejecución parcial se puede repetir.
+- `npm run db:grants` es **obligatorio antes del deploy** (o reemplazado por
+  provisioning equivalente del panel): con **`DATABASE_ADMIN_URL`** descubre
+  los hosts reales de `compras_app` en `mysql.user` y aplica grants por tabla
+  (revoca todo y vuelve a otorgar), **sin DDL** y sin `DELETE` sobre
+  solicitudes, idempotencia ni auditoría. Sin este paso (o su equivalente) el
+  runtime conserva `ALL` de la base y `db:verify-security` falla.
+- `npm run db:seed` hace upsert idempotente de las unidades de
+  `DEFAULT_UNITS` (escribe con el migrador, porque `compras_app` solo puede
+  leer `units`).
+- `npm run db:verify-security` es **obligatorio en deploy/CI y fail-closed**:
+  falla con exit 1 si faltan triggers, si el evento/timing/cuerpo no contiene
+  `SIGNAL SQLSTATE '45000'`, si el runtime conserva DDL, si las conexiones
+  apuntan a bases distintas o si la base no es `compras`. Como el runtime
+  (`compras_app`) no tiene privilegio `TRIGGER` y `information_schema.TRIGGERS`
+  le devuelve vacío, los triggers se consultan con
+  **`DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL`** (migrador/admin). El
+  runtime **no** necesita privilegio `TRIGGER`.
+
+**Triggers append-only (control primario, con límites explícitos):**
+
+- `purchase_request_events` es inmutable **fila a fila** para cualquier
+  usuario: ni el admin ni el runtime pueden hacer `UPDATE`/`DELETE` (SQLSTATE
+  `45000`).
+- `TRUNCATE` y `DROP TRIGGER` **no** son DML: requieren que el runtime **no**
+  tenga DDL. Por eso `db:verify-security` falla si detecta
+  `ALL PRIVILEGES`/`CREATE`/`ALTER`/`DROP`/`INDEX`/`REFERENCES`/`TRIGGER`
+  sobre `*.*`, `compras.*` o tablas. `db:grants` (o provisioning equivalente)
+  es **obligatorio antes del deploy**, no opcional.
+- Crear triggers con binary log activo requiere que el usuario de migración
+  tenga `SUPER` o que el servidor tenga `log_bin_trust_function_creators=1`.
+  En CI el migrador es `root`; en local lo habilita `docker-compose.yml`; en
+  Hostinger debe verificarse en el deploy (ver runbook).
+- La **purga de auditoría** por retención requiere un procedimiento de
+  mantenimiento explícito (drop temporal de los triggers o un job con el
+  admin), nunca un `DELETE` normal.
+
+**Runbook fail-closed antes de cargar datos reales:**
+
+1. `SELECT @@log_bin, @@log_bin_trust_function_creators;` en MySQL.
+2. Verificar que el usuario que corre la migración `0002` pueda crear
+   triggers (privilegio `TRIGGER` + `SUPER` o `log_bin_trust_function_creators=1`
+   si el binary log está activo).
+3. Aplicar `db:migrate` y confirmar que los dos triggers existen con cuerpo
+   `SIGNAL SQLSTATE '45000'`.
+4. Quitar DDL al runtime (`db:grants` o provisioning del panel) y correr
+   `db:verify-security`.
+5. Si el usuario de migración no puede crear triggers, **el deploy se
+   detiene** (fail-closed): hay que decidir entre VPS, base gestionada con
+   admin o un administrador puntual para la migración.
+6. Si Hostinger no permite quitar DDL al runtime, **no se deben cargar datos
+   reales**. La decisión queda pendiente y bloquea el deploy.
+
+**Tres roles de base de datos (producción):**
+
+| Variable                 | Rol      | Uso                             | Permisos MySQL                                                                 |
+| ------------------------ | -------- | ------------------------------- | ------------------------------------------------------------------------------ |
+| `DATABASE_URL`           | runtime  | API (`compras_app`)             | `SELECT/INSERT/UPDATE` por tabla; sin DDL ni `DELETE` en auditoría/solicitudes |
+| `DATABASE_MIGRATION_URL` | migrador | `db:migrate`, `db:seed`, verify | `ALL` sobre `compras.*` (DDL + DML + `TRIGGER`), sin `GRANT OPTION`            |
+| `DATABASE_ADMIN_URL`     | admin    | `db:grants` (one-off)           | privilegios de administrador para `REVOKE`/`GRANT`                             |
+
+`compras_migrator` recibe `ALL` sobre `compras.*` **sin `GRANT OPTION`**: es
+DDL + DML acotado a la base, no un administrador global y no puede otorgar
+permisos. El único que aplica permisos es el administrador
+(`DATABASE_ADMIN_URL`), que en local es `root` y en producción se ejecuta una
+vez desde el panel. `db:grants` no crea usuarios ni otorga privilegios al
+migrador.
+
+En producción hay que crear tres roles:
+
+- `compras_migrator`: `ALL` sobre `compras.*`, sin `GRANT OPTION`.
+- `compras_app`: solo DML acotado por tabla, **sin DDL** y sin `DELETE` sobre
+  `purchase_requests`, `purchase_request_events` ni `idempotency_keys`.
+- administrador (root o equivalente del panel): para ejecutar `db:grants` una
+  vez. Si no hay admin, el panel debe quitar el DDL al runtime por otra vía;
+  sin eso `db:verify-security` falla y el deploy se bloquea.
+
+El orden de despliegue es: correr `db:migrate` y `db:seed` con el migrador
+(`DATABASE_MIGRATION_URL`), quitar el DDL del runtime con `db:grants`
+(`DATABASE_ADMIN_URL`) o provisioning equivalente, correr `db:verify-security`
+(**fail-closed**) y **después** arrancar la app con `compras_app`
+(`DATABASE_URL`). Si `DATABASE_MIGRATION_URL` no se define, migrate/seed caen a
+`DATABASE_URL` en local/CI, pero en producción fallan al arrancar para evitar
+migrar con el usuario de app. `db:grants` nunca usa `DATABASE_MIGRATION_URL` ni
+`DATABASE_URL`: sin `DATABASE_ADMIN_URL` falla con un mensaje claro.
+`db:verify-security` requiere `DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL`
+para leer los triggers, más `DATABASE_URL` para revisar grants y la base.
+
+### Retención de datos
+
+- **Solicitudes cerradas:** 24 meses.
+- **Auditoría (`purchase_request_events`):** 24 meses (append-only por
+  triggers; sin `UPDATE` ni `DELETE` desde ningún usuario).
+- **Claves de idempotencia:** 24 horas (TTL; el runtime no tiene `DELETE`, la
+  purga la hace el migrador/admin).
+- **Tokens MCP:** 90 días como máximo.
+
+Las purgas de datos vencidos se harán con el migrador o un cron acotado, no
+con el usuario runtime. Para la auditoría, la purga debe dropear temporalmente
+el trigger de `DELETE` (o usar un job admin auditado).
 
 ## Scripts
 
-| Script                 | Qué hace                                                   |
-| ---------------------- | ---------------------------------------------------------- |
-| `npm run dev`          | Compila `shared` y levanta API y web en paralelo.          |
-| `npm run build`        | Compila `shared`, API y web.                               |
-| `npm run smoke`        | Levanta el build en 3111 y verifica health, SPA y headers. |
-| `npm start`            | Inicia la API en producción sirviendo `apps/web/dist`.     |
-| `npm run lint`         | ESLint sobre todo el repo.                                 |
-| `npm run format`       | Prettier con escritura.                                    |
-| `npm run format:check` | Prettier en modo verificación.                             |
-| `npm run typecheck`    | TypeScript estricto en `shared`, API y web.                |
-| `npm test`             | Tests de la API con Vitest.                                |
-| `npm run audit`        | `npm audit --omit=dev --audit-level=high`.                 |
+| Script                       | Qué hace                                                          |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `npm run dev`                | Compila `shared` y levanta API y web en paralelo.                 |
+| `npm run build`              | Compila `shared`, API y web.                                      |
+| `npm run smoke`              | Levanta el build en 3111 y verifica health, SPA y headers.        |
+| `npm start`                  | Inicia la API en producción sirviendo `apps/web/dist`.            |
+| `npm run lint`               | ESLint sobre todo el repo.                                        |
+| `npm run format`             | Prettier con escritura.                                           |
+| `npm run format:check`       | Prettier en modo verificación.                                    |
+| `npm run typecheck`          | TypeScript estricto en `shared`, API y web.                       |
+| `npm test`                   | Tests unitarios y de integración (si hay `DATABASE_URL`).         |
+| `npm run db:generate`        | Genera una migración SQL desde `schema.ts`.                       |
+| `npm run db:migrate`         | Aplica migraciones pendientes (DDL + triggers).                   |
+| `npm run db:grants`          | Quita DDL al runtime (requerido una vez con admin o equivalente). |
+| `npm run db:seed`            | Upsert idempotente de las unidades iniciales.                     |
+| `npm run db:verify-security` | Gate fail-closed obligatorio en CI/deploy (triggers + DDL).       |
+| `npm run audit`              | `npm audit --omit=dev --audit-level=high`.                        |
 
 ## Variables de entorno
 
 Ver `.env.example`. Nunca se commitean valores reales.
 
-| Variable             | Uso                                               |
-| -------------------- | ------------------------------------------------- |
-| `PORT`               | Puerto HTTP de la API (default `3000`).           |
-| `HOST`               | Interfaz de escucha (default `0.0.0.0`).          |
-| `NODE_ENV`           | `development`, `test` o `production`.             |
-| `DATABASE_URL`       | Conexión MySQL; en producción `compras_app`.      |
-| `BETTER_AUTH_SECRET` | Secreto de auth; se completa en el slice de auth. |
-| `BETTER_AUTH_URL`    | URL pública de la app.                            |
-| `SMTP_*`             | Envío de magic links; se completa después.        |
-| `ADMIN_EMAILS`       | Allowlist de administradores separada por comas.  |
+| Variable                 | Uso                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `PORT`                   | Puerto HTTP de la API (default `3000`).                                       |
+| `HOST`                   | Interfaz de escucha (default `0.0.0.0`).                                      |
+| `NODE_ENV`               | `development`, `test` o `production`.                                         |
+| `DATABASE_URL`           | Conexión MySQL runtime; en producción `compras_app` (solo DML).               |
+| `DATABASE_MIGRATION_URL` | Conexión de migrate/seed/verify (DDL + `TRIGGER`); en producción obligatoria. |
+| `DATABASE_ADMIN_URL`     | Admin **solo one-off** para `db:grants`; no se usa en `npm start`.            |
+| `BETTER_AUTH_SECRET`     | Secreto de auth; se completa en el slice de auth.                             |
+| `BETTER_AUTH_URL`        | URL pública de la app.                                                        |
+| `SMTP_*`                 | Envío de magic links; se completa después.                                    |
+| `ADMIN_EMAILS`           | Allowlist de administradores separada por comas.                              |
 
 ## Build y ejecución de producción
 
@@ -143,9 +279,15 @@ fallback SPA. Las rutas `/api/*` y `/mcp` nunca devuelven el HTML de la SPA.
 
 ## CI
 
-`.github/workflows/ci.yml` corre en Node 22: `npm ci`, lint, verificación de
-formato, typecheck, tests, build, smoke post-build y
-`npm audit --omit=dev --audit-level=high`.
+`.github/workflows/ci.yml` corre en Node 22 con un servicio `mysql:8.4`
+(base `compras`, usuario `compras_app` y `root` para migrar/grants): `npm ci`,
+lint, verificación de formato, typecheck, `db:migrate` + `db:grants` +
+`db:seed` (con `DATABASE_MIGRATION_URL` y `DATABASE_ADMIN_URL` de root),
+`db:verify-security` como **gate fail-closed** (triggers, cuerpo, DDL y base),
+tests (incluida la integración MySQL con `DATABASE_URL` de `compras_app`),
+build, smoke post-build y `npm audit --omit=dev --audit-level=high`. El job
+define `ALLOW_DESTRUCTIVE_DB_TESTS=1` solo para la limpieza controlada de la
+base `compras` de CI.
 
 ## Deploy (nota, no implementado en este slice)
 
@@ -157,9 +299,21 @@ el panel:
 - Comando de inicio: `npm start`.
 - Variables de entorno cargadas en el panel, nunca en el repo.
 - Base MySQL `compras` y usuario `compras_app` con permisos solo sobre
-  `compras.*` (a verificar en el slice de deploy).
+  `compras.*`, **sin DDL** (a verificar en el slice de deploy).
 - Directorio de la app separado de los WordPress y sin symlinks (a verificar
   en el slice de deploy).
+
+**Precondiciones fail-closed (si no se cumplen, no se deploya):**
+
+- Verificar `SELECT @@log_bin, @@log_bin_trust_function_creators;`.
+- El usuario que corre la migración `0002` debe tener privilegio `TRIGGER` y,
+  con binary log activo, `SUPER` o `log_bin_trust_function_creators=1`.
+- Correr `db:migrate`, quitar el DDL del runtime (`db:grants` o provisioning
+  equivalente del panel) y correr `db:verify-security`.
+- Si `db:migrate`/`db:verify-security` fallan (triggers o DDL del runtime), el
+  deploy se detiene. Hay que decidir entre VPS, DB gestionada con admin, admin
+  puntual de DB, o aceptar explícitamente una garantía DML-only; no se cargan
+  datos reales hasta resolverlo.
 
 El deploy real, la verificación de aislamiento, el smoke test en
 `compras.i-labs.cl` y la configuración de dominio quedan para el slice de

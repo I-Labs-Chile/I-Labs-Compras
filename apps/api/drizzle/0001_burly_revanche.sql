@@ -1,0 +1,1 @@
+ALTER TABLE `mcp_tokens` MODIFY COLUMN `scopes` varchar(255) COLLATE ascii_bin NOT NULL;

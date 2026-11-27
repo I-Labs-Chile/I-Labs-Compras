@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import type { HealthResponse } from '@ilabs/compras-shared';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { pingDbCached } from './db/client.js';
 import { requestLogger } from './logger.js';
 
 const require = createRequire(import.meta.url);
@@ -90,6 +91,13 @@ export function createApp(): Hono {
     };
 
     return c.json(body);
+  });
+
+  app.get('/api/ready', async (c) => {
+    const ready = await pingDbCached();
+
+    // Respuesta genérica: nunca se expone host, usuario ni credenciales.
+    return ready ? c.json({ status: 'ready' }, 200) : c.json({ status: 'unavailable' }, 503);
   });
 
   return app;

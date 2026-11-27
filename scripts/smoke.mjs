@@ -211,6 +211,9 @@ async function main() {
       NODE_ENV: 'production',
       HOST: host,
       PORT: String(port),
+      // Dummy local: el arranque en producción exige DATABASE_URL, pero el
+      // smoke solo golpea health/SPA y nunca consulta la base.
+      DATABASE_URL: 'mysql://smoke:smoke_local@127.0.0.1:3307/compras',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
