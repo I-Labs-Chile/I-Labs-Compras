@@ -2,7 +2,8 @@ import { createPool, type RowDataPacket } from 'mysql2/promise';
 import { loadLocalEnv } from '../config/load-env.js';
 
 /**
- * Hardening opcional de privilegios del usuario runtime `compras_app`.
+ * Hardening obligatorio antes del deploy; sin DDL en runtime. Ajusta los
+ * privilegios del usuario runtime `compras_app`.
  *
  * Se ejecuta **solo** en un shell one-off de mantenimiento con un
  * administrador de MySQL (`DATABASE_ADMIN_URL`, típicamente root). No forma
@@ -28,6 +29,12 @@ const TABLE_GRANTS: { table: string; privileges: string[] }[] = [
   { table: 'idempotency_keys', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
   // Auditoría append-only: el runtime solo puede leer e insertar.
   { table: 'purchase_request_events', privileges: ['SELECT', 'INSERT'] },
+  // Better Auth: usuarios y cuentas no se borran desde el runtime.
+  { table: 'user', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
+  { table: 'account', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
+  // Sesiones y verificaciones (OTP) se crean, actualizan y purgan.
+  { table: 'session', privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+  { table: 'verification', privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
 ];
 
 interface HostRow extends RowDataPacket {

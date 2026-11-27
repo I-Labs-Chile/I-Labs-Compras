@@ -45,6 +45,110 @@ const asciiBinVarchar255 = customType<{ data: string; driverData: string }>({
   },
 });
 
+const AUTH_ROLES = ['user', 'admin'] as const;
+
+/**
+ * Tablas de Better Auth 1.7.28 (email OTP).
+ *
+ * Las claves de cada tabla usan los nombres de campo que Better Auth espera
+ * (`emailVerified`, `createdAt`, `userId`, ...); el adaptador de Drizzle los
+ * resuelve por esa clave y no por el nombre físico de la columna. Los nombres
+ * físicos se mantienen en snake_case como el resto del esquema.
+ *
+ * `role` es un campo adicional de `user` (`input: false`): lo asigna el hook
+ * `databaseHooks.user.create.before` a partir de `ADMIN_EMAILS` y nunca lo
+ * puede enviar el cliente.
+ */
+export const user = mysqlTable('user', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  name: varchar('name', { length: 255 }).notNull(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  role: mysqlEnum('role', AUTH_ROLES).notNull().default('user'),
+  createdAt: datetime('created_at', { fsp: 3 })
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP(3)`),
+  updatedAt: datetime('updated_at', { fsp: 3 })
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP(3)`)
+    .$onUpdate(() => sql`CURRENT_TIMESTAMP(3)`),
+});
+
+export const session = mysqlTable(
+  'session',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+    // El token de sesión es aleatorio (32 chars) y único.
+    token: varchar('token', { length: 255 }).notNull().unique(),
+    ipAddress: varchar('ip_address', { length: 45 }),
+    userAgent: varchar('user_agent', { length: 512 }),
+    userId: varchar('user_id', { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: datetime('created_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime('updated_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (table) => [
+    index('session_user_id_idx').on(table.userId),
+    index('session_expires_at_idx').on(table.expiresAt),
+  ],
+);
+
+export const account = mysqlTable(
+  'account',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    accountId: varchar('account_id', { length: 255 }).notNull(),
+    providerId: varchar('provider_id', { length: 255 }).notNull(),
+    userId: varchar('user_id', { length: 36 })
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: datetime('access_token_expires_at', { fsp: 3 }),
+    refreshTokenExpiresAt: datetime('refresh_token_expires_at', { fsp: 3 }),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: datetime('created_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime('updated_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (table) => [
+    index('account_user_id_idx').on(table.userId),
+    uniqueIndex('account_provider_account_unique').on(table.providerId, table.accountId),
+  ],
+);
+
+export const verification = mysqlTable(
+  'verification',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    identifier: varchar('identifier', { length: 255 }).notNull(),
+    value: text('value').notNull(),
+    expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+    createdAt: datetime('created_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime('updated_at', { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (table) => [index('verification_identifier_idx').on(table.identifier)],
+);
+
 export const units = mysqlTable('units', {
   id: varchar('id', { length: 32 }).primaryKey(),
   label: varchar('label', { length: 80 }).notNull(),
@@ -187,6 +291,14 @@ export const idempotencyKeys = mysqlTable(
   ],
 );
 
+export type AuthUserRow = typeof user.$inferSelect;
+export type NewAuthUserRow = typeof user.$inferInsert;
+export type AuthSessionRow = typeof session.$inferSelect;
+export type NewAuthSessionRow = typeof session.$inferInsert;
+export type AuthAccountRow = typeof account.$inferSelect;
+export type NewAuthAccountRow = typeof account.$inferInsert;
+export type AuthVerificationRow = typeof verification.$inferSelect;
+export type NewAuthVerificationRow = typeof verification.$inferInsert;
 export type UnitRow = typeof units.$inferSelect;
 export type NewUnitRow = typeof units.$inferInsert;
 export type PurchaseRequestRow = typeof purchaseRequests.$inferSelect;

@@ -24,8 +24,8 @@ está en producción.
   o del entorno local. Nunca en el repositorio, issues, logs ni capturas.
 - `.env` y `.env.*` están ignorados por git; solo se versiona
   `.env.example` con valores vacíos o locales.
-- No se loguean tokens, passwords, cookies, magic links ni PII completa. Si
-  hace falta depurar, se usan IDs, hashes o fragmentos mínimos.
+- No se loguean tokens, passwords, cookies, códigos OTP ni emails/PII completa.
+  Si hace falta depurar, se usan IDs, hashes o fragmentos mínimos.
 - `BETTER_AUTH_SECRET`, `SMTP_PASSWORD` y `DATABASE_URL` deben rotarse si se
   sospecha exposición.
 - El usuario de base de datos de producción debe ser `compras_app`, con
@@ -81,22 +81,93 @@ archivos, procesos o base compartida). Si se requiere aislamiento fuerte, se
 debe migrar a un VPS o a contenedores dedicados. Esta decisión debe tomarse
 antes de cargar datos reales de compras.
 
-## Modelo de autenticación (a completar)
+## Modelo de autenticación (Slice 3)
 
-Todavía **no hay autenticación implementada**. El modelo aprobado para los
-siguientes slices:
+Implementado con **Better Auth + email OTP** (sin magic link ni password):
 
-- login por **magic link** enviado por SMTP de Hostinger;
-- solo direcciones del dominio corporativo `@i-labs.cl` y allowlist explícita;
-- sin registro abierto: el exterior no puede crear solicitudes;
-- tokens de un solo uso, con expiración y **hash en base de datos**;
-- validación del dominio **en el servidor**, no en el cliente;
-- sesiones con cookies `HttpOnly`, `Secure` y `SameSite`;
-- rate limiting en solicitud de enlace y verificación;
-- primer administrador definido por variable de entorno;
-- toda transición y acción administrativa auditada.
+- **Solicitud:** `POST /api/request-otp` (validado por `Origin` contra
+  `TRUSTED_ORIGINS`, body máximo 16 KB). El frontend usa este endpoint, no el
+  del plugin.
+- **Dominio y allowlist:** solo `@i-labs.cl`; si `ALLOWED_EMAILS` está definida,
+  además debe pertenecer a esa lista. Se valida **en el servidor** y también en
+  `databaseHooks.user.create.before`.
+- **Sin registro abierto:** emails inválidos, externos o fuera de la allowlist
+  reciben `200 { ok: true }` genérico y **no** se llaman a Better Auth ni se
+  crean usuarios/filas en `verification` (anti-enumeración).
+- **OTP:** 6 dígitos, 5 minutos, 3 intentos, almacenado cifrado
+  (`storeOTP: 'encrypted'`) y con `verification.storeIdentifier: 'hashed'`.
+- **Rate limit:** `/api/request-otp` aplica **3 / 15 min por email**
+  (independiente de la IP), **10 / 5 min por IP** y **100 / 5 min global**
+  (protege la cuota SMTP) con `429` y `Retry-After`. Un email inválido o
+  externo consume IP y global, pero no el cupo por email. Es un limitador
+  **en memoria single-instance**; requiere un store compartido si se escala
+  horizontalmente.
+- **IP real detrás del proxy (`TRUSTED_PROXIES`):** solo se confía en
+  `X-Forwarded-For` si el socket proviene de un proxy listado (default
+  `127.0.0.1,::1`). Se recorre la cabecera de derecha a izquierda y se toma el
+  primer hop no confiable; un cliente directo no puede falsificar su IP. Si el
+  proxy de Hostinger no se configura, `X-Forwarded-For` se ignora y el rate
+  limit por IP cae sobre la IP del proxy (un único bucket para todos).
+- **CSRF de login:** todo `POST /api/auth/sign-in/*` exige un `Origin`
+  presente en `TRUSTED_ORIGINS`; si falta o no coincide responde `403`. Cubre
+  el primer login, donde Better Auth aún no tiene cookies.
+- **Envío fire-and-forget:** `/api/request-otp` responde antes de que termine
+  el envío del OTP; el tiempo/resultado no filtra si el email existe.
+- **Endpoints deshabilitados:** Better Auth responde `404` a
+  `/send-verification-email`, `/request-password-reset`, `/reset-password`,
+  `/change-password`, `/update-user`, `/delete-user`, `/revoke-session`,
+  `/revoke-sessions`, `/revoke-other-sessions`,
+  `/email-otp/request-password-reset` y `/email-otp/request-email-change`.
+  Solo quedan habilitados `/sign-in/email-otp`, `/get-session` y `/sign-out`.
+- **Riesgo aceptado — admin sin MFA:** hasta Slice 10, los administradores se
+  autentican solo con OTP de email, sin segundo factor. Es una **decisión
+  documentada** (no un olvido): el acceso admin queda protegido por OTP + rate
+  limit + allowlist de dominio, y se revisará al incorporar MFA/step-up.
+- **Roles:** `ADMIN_EMAILS` asigna `role = admin`; el resto es `user`. El rol es
+  `input: false`, nunca lo envía el cliente.
+- **Sesión:** 12 h de expiración, refresh cada 1 h, `cookieCache` deshabilitado.
+  Cookies `HttpOnly`, `SameSite=Lax`, `Path=/` y `Secure` en producción.
+  `GET /api/me` responde el usuario o `401` genérico.
+- **Envío:** SMTP Hostinger `smtp.hostinger.com:465` (`secure: true`). En
+  dev/test sin SMTP se usa un sink en memoria que no envía ni loguea el OTP.
+- **Logs:** no se registran cookies, tokens, OTP ni emails.
 
-Hasta que esto exista, la aplicación no debe exponerse con datos reales.
+Pendiente para slices siguientes: auditoría de transiciones administrativas y
+UI de login. La aplicación no debe exponerse con datos reales hasta completar
+el deploy seguro (WAF, TLS y secretos del panel).
+
+### Entregabilidad de correo (SPF/DKIM/DMARC)
+
+El dominio de envío (`SMTP_FROM`) es **compartido con WordPress**, así que cada
+registro DNS debe revisarse y **fusionarse**, nunca sobrescribirse. Antes de
+tocar nada, exportar los registros actuales (`dig TXT <dominio>`, `dig TXT
+_dmarc.<dominio>`, `dig TXT <selector>._domainkey.<dominio>`).
+
+1. **SPF:** debe existir **un único** registro TXT SPF en el apex. Si WordPress
+   ya publica uno, agregar el mecanismo de Hostinger al mismo registro (no crear
+   un segundo SPF). Mientras se valida usar `~all` (softfail); pasar a `-all`
+   sólo cuando todos los emisores (Hostinger + WordPress) estén incluidos.
+2. **DKIM:** activar DKIM en el panel de Hostinger y publicar el registro TXT
+   del selector (p. ej. `hostinger._domainkey`) que entrega el panel. Si
+   WordPress ya usa otro selector, mantener ambos coexistiendo.
+3. **DMARC:** publicar TXT en `_dmarc.<dominio>`. Empezar con `p=none` y un
+   `rua=mailto:...` para monitorear reportes agregados; al confirmar alineación
+   de ambos emisores, avanzar a `p=quarantine` y luego `p=reject`. Si se endurece
+   antes de alinear WordPress, el correo de marketing/transaccional puede caer.
+4. **Verificación:** `SMTP_FROM` debe pertenecer al dominio autenticado y las
+   pruebas de envío deben pasar SPF y DKIM (revisar los `Authentication-Results`
+   del correo recibido).
+
+### Retención de datos de auth (propuesta, Slice 3)
+
+El runtime (`compras_app`) no tiene `DELETE` sobre `user`/`account`; las purgas
+se ejecutan con el migrador/admin o un cron acotado:
+
+- **`session`:** purgar sesiones expiradas a diario (job de mantenimiento).
+- **`verification`:** eliminar verificaciones/OTP vencidos automáticamente.
+- **`user`:** al dar de baja, **desactivar** y, si corresponde, **anonimizar**
+  los datos personales (email/nombre), preservando el `id` para la integridad
+  referencial de la auditoría. No se hard-deletean usuarios desde el runtime.
 
 ## Controles actuales del Slice 1
 

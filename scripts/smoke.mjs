@@ -214,6 +214,18 @@ async function main() {
       // Dummy local: el arranque en producción exige DATABASE_URL, pero el
       // smoke solo golpea health/SPA y nunca consulta la base.
       DATABASE_URL: 'mysql://smoke:smoke_local@127.0.0.1:3307/compras',
+      // Auth/SMTP dummy: el parseo de entorno en producción los exige, pero
+      // `getAuth()` es lazy y el smoke nunca lo invoca ni monta /api/auth.
+      BETTER_AUTH_SECRET: '0123456789abcdef0123456789abcdef',
+      // Dummies con https y dominio no-localhost: el arranque en producción
+      // valida el contrato de BETTER_AUTH_URL/TRUSTED_ORIGINS. No hay auth real.
+      BETTER_AUTH_URL: 'https://compras.local.test',
+      TRUSTED_ORIGINS: 'https://compras.local.test',
+      TRUSTED_PROXIES: '127.0.0.1',
+      SMTP_HOST: 'smtp.invalid',
+      SMTP_USER: 'smoke',
+      SMTP_PASSWORD: 'smoke',
+      SMTP_FROM: 'smoke@i-labs.cl',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import type { HealthResponse } from '@ilabs/compras-shared';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { registerAuthRoutes } from './auth/routes.js';
 import { pingDbCached } from './db/client.js';
 import { requestLogger } from './logger.js';
 
@@ -99,6 +100,9 @@ export function createApp(): Hono {
     // Respuesta genérica: nunca se expone host, usuario ni credenciales.
     return ready ? c.json({ status: 'ready' }, 200) : c.json({ status: 'unavailable' }, 503);
   });
+
+  // Rutas de auth antes del fallback SPA (que se registra en index.ts).
+  registerAuthRoutes(app);
 
   return app;
 }

@@ -6,7 +6,8 @@ historial de solicitudes cerradas. Se despliega en `compras.i-labs.cl`
 
 > **Estado:** Slice 2 (esquema y base de datos). Hay shell visual, health
 > check, esquema MySQL con Drizzle, migraciones, seed de unidades, readiness y
-> CI con MySQL. Todavía no hay autenticación, API de solicitudes, MCP ni deploy.
+> CI con MySQL. Auth email OTP (Better Auth) implementada; API de solicitudes,
+> MCP y deploy todavía pendientes.
 
 ## Stack
 
@@ -89,7 +90,7 @@ Esto debe revisarse antes de mover datos reales.
 Exponer la app en `compras.i-labs.cl` (Internet accesible, sin VPN ni IP
 allowlist en el hosting compartido) es una **decisión aceptada** del proyecto.
 No se considera una omisión: se mitiga en el deploy con autenticación fuerte
-(magic link corporativo + sesión con cookies seguras), **rate limiting** en los
+(email OTP corporativo + sesión con cookies seguras), **rate limiting** en los
 endpoints sensibles y **WAF** (reglas del proveedor o Cloudflare) delante del
 dominio. Estos controles deben estar activos antes de cargar datos reales.
 
@@ -138,6 +139,10 @@ solo al usarla.
 - `npm run db:seed` hace upsert idempotente de las unidades de
   `DEFAULT_UNITS` (escribe con el migrador, porque `compras_app` solo puede
   leer `units`).
+- `npm run db:sync-admins` recorre `ADMIN_EMAILS`, normaliza a minúsculas y
+  hace `UPDATE user SET role='admin'` sobre los emails existentes, usando
+  `DATABASE_MIGRATION_URL ?? DATABASE_URL` (DML). **No degrada** a nadie: los
+  admins que ya no figuran en la lista conservan su rol y se cambian a mano.
 - `npm run db:verify-security` es **obligatorio en deploy/CI y fail-closed**:
   falla con exit 1 si faltan triggers, si el evento/timing/cuerpo no contiene
   `SIGNAL SQLSTATE '45000'`, si el runtime conserva DDL, si las conexiones
@@ -183,11 +188,11 @@ solo al usarla.
 
 **Tres roles de base de datos (producción):**
 
-| Variable                 | Rol      | Uso                             | Permisos MySQL                                                                 |
-| ------------------------ | -------- | ------------------------------- | ------------------------------------------------------------------------------ |
-| `DATABASE_URL`           | runtime  | API (`compras_app`)             | `SELECT/INSERT/UPDATE` por tabla; sin DDL ni `DELETE` en auditoría/solicitudes |
-| `DATABASE_MIGRATION_URL` | migrador | `db:migrate`, `db:seed`, verify | `ALL` sobre `compras.*` (DDL + DML + `TRIGGER`), sin `GRANT OPTION`            |
-| `DATABASE_ADMIN_URL`     | admin    | `db:grants` (one-off)           | privilegios de administrador para `REVOKE`/`GRANT`                             |
+| Variable                 | Rol      | Uso                                               | Permisos MySQL                                                                 |
+| ------------------------ | -------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `DATABASE_URL`           | runtime  | API (`compras_app`)                               | `SELECT/INSERT/UPDATE` por tabla; sin DDL ni `DELETE` en auditoría/solicitudes |
+| `DATABASE_MIGRATION_URL` | migrador | `db:migrate`, `db:seed`, `db:sync-admins`, verify | `ALL` sobre `compras.*` (DDL + DML + `TRIGGER`), sin `GRANT OPTION`            |
+| `DATABASE_ADMIN_URL`     | admin    | `db:grants` (one-off)                             | privilegios de administrador para `REVOKE`/`GRANT`                             |
 
 `compras_migrator` recibe `ALL` sobre `compras.*` **sin `GRANT OPTION`**: es
 DDL + DML acotado a la base, no un administrador global y no puede otorgar
@@ -216,6 +221,70 @@ migrar con el usuario de app. `db:grants` nunca usa `DATABASE_MIGRATION_URL` ni
 `db:verify-security` requiere `DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL`
 para leer los triggers, más `DATABASE_URL` para revisar grants y la base.
 
+### Autenticación (email OTP)
+
+- **Solicitud de código:** el frontend llama `POST /api/request-otp` con
+  `{ email }`. La API valida el `Origin` contra `TRUSTED_ORIGINS`, normaliza el
+  email y exige dominio `@i-labs.cl`; si `ALLOWED_EMAILS` está definida, además
+  exige pertenencia.
+- **Envío directo bloqueado:** los endpoints del plugin que emiten OTP sin
+  pasar por `/api/request-otp` (`/api/auth/email-otp/send-verification-otp`,
+  `request-password-reset`, `forget-password/email-otp` y
+  `request-email-change`) responden `404` genérico para cualquier método y
+  variante de path. El envío interno `auth.api.sendVerificationOTP` sigue
+  funcionando para el wrapper.
+- **Anti-enumeración:** para emails inválidos, de otro dominio o fuera de la
+  allowlist, la respuesta es siempre `200 { ok: true }` **sin** llamar a Better
+  Auth: no se crea usuario ni fila en `verification`.
+- **Emisión del OTP:** Better Auth `emailOTP` con 6 dígitos, expiración de 5
+  minutos, 3 intentos, `storeOTP: 'encrypted'` y
+  `verification.storeIdentifier: 'hashed'`.
+- **Rate limit:** `/api/request-otp` aplica tres ventanas en memoria y responde
+  `429` con `Retry-After`: **3 / 15 min por email** (independiente de la IP),
+  **10 / 5 min por IP** y **100 / 5 min global** (protege la cuota SMTP). Un
+  email inválido o externo consume IP y global, pero no el cupo por email. El
+  limitador es **single-instance** (vive en el proceso y se reinicia con él);
+  si la API escala horizontalmente hay que reemplazarlo por un store compartido
+  (Redis/DB).
+- **IP real detrás del proxy:** `TRUSTED_PROXIES` (default `127.0.0.1,::1`)
+  define qué proxies se confían al leer `X-Forwarded-For`. Detrás del proxy de
+  Hostinger en el mismo host, el socket es `127.0.0.1`: se recorre la cabecera
+  de derecha a izquierda y se toma el primer hop **no** confiable. Si el proxy
+  no está configurado, `X-Forwarded-For` se ignora y el rate limit por IP cae
+  sobre la IP del proxy, dejando a todos los clientes en un único bucket.
+- **Envío fire-and-forget / anti-enumeración:** el wrapper responde
+  `200 { ok: true }` sin esperar el envío del OTP ni su resultado. Emails
+  inválidos, de otro dominio o fuera de allowlist reciben la misma respuesta
+  **sin** llamar a Better Auth, así que ni el cuerpo ni el tiempo distinguen
+  usuarios válidos de inválidos.
+- **CSRF de login:** todo `POST /api/auth/sign-in/*` debe traer un `Origin`
+  confiable (presente en `TRUSTED_ORIGINS`); si falta o no coincide, responde
+  `403`. Esto cubre el primer login, cuando Better Auth todavía no tiene
+  cookies para validar el origen.
+- **Endpoints deshabilitados:** Better Auth responde `404` genérico a los
+  endpoints que la app no usa: `/send-verification-email`,
+  `/request-password-reset`, `/reset-password`, `/change-password`,
+  `/update-user`, `/delete-user`, `/revoke-session`, `/revoke-sessions`,
+  `/revoke-other-sessions`, `/email-otp/request-password-reset` y
+  `/email-otp/request-email-change`. Quedan habilitados
+  `/sign-in/email-otp`, `/get-session` y `/sign-out`.
+- **Riesgo aceptado (hasta Slice 10):** los administradores se autentican solo
+  con OTP de email, **sin segundo factor (MFA)**. Es una decisión deliberada de
+  este slice y se revisa al incorporar MFA/step-up.
+- **Login:** `POST /api/auth/sign-in/email-otp` con `{ email, otp }`. Better Auth
+  crea el usuario en el primer login; el hook `user.create.before` valida
+  dominio/allowlist y asigna `role` (`user|admin`) según `ADMIN_EMAILS`. El
+  cliente nunca puede enviar `role` (`input: false`).
+- **Sesión:** `GET /api/me` (protegido) devuelve
+  `{ user: { id, email, name, role } }` o `401` genérico. Los middlewares
+  `requireAuth` y `requireAdmin` quedan disponibles para slices futuros.
+- **Cookies:** `HttpOnly`, `SameSite=Lax`, `Path=/` y `Secure` en producción
+  (`useSecureCookies`). La sesión expira a las 12 h y se refresca cada 1 h.
+- **SMTP:** Hostinger `smtp.hostinger.com:465` con `secure: true`, credenciales
+  `SMTP_USER`/`SMTP_PASSWORD` y remitente `SMTP_FROM`. En dev/test sin SMTP se
+  usa un sink (`jsonTransport`) que no envía correo ni loguea el OTP.
+- **Privacidad:** no se loguean cookies, tokens, OTP ni emails.
+
 ### Retención de datos
 
 - **Solicitudes cerradas:** 24 meses.
@@ -224,9 +293,16 @@ para leer los triggers, más `DATABASE_URL` para revisar grants y la base.
 - **Claves de idempotencia:** 24 horas (TTL; el runtime no tiene `DELETE`, la
   purga la hace el migrador/admin).
 - **Tokens MCP:** 90 días como máximo.
+- **Auth — `session`:** las sesiones expiradas se purgan a diario (job
+  admin/cron), no desde el runtime.
+- **Auth — `verification`:** las verificaciones/OTP expirados se eliminan
+  automáticamente al vencer.
+- **Auth — `user`:** los usuarios dados de baja se **desactivan** y, si
+  corresponde, se **anonimizan**; no se borran desde el runtime.
 
-Las purgas de datos vencidos se harán con el migrador o un cron acotado, no
-con el usuario runtime. Para la auditoría, la purga debe dropear temporalmente
+Estas tres últimas son la **propuesta** de retención del Slice 3 y quedan
+pendientes de implementar como job de mantenimiento. Las purgas de datos
+vencidos se harán con el migrador o un cron acotado, no con el usuario runtime. Para la auditoría, la purga debe dropear temporalmente
 el trigger de `DELETE` (o usar un job admin auditado).
 
 ## Scripts
@@ -246,6 +322,7 @@ el trigger de `DELETE` (o usar un job admin auditado).
 | `npm run db:migrate`         | Aplica migraciones pendientes (DDL + triggers).                   |
 | `npm run db:grants`          | Quita DDL al runtime (requerido una vez con admin o equivalente). |
 | `npm run db:seed`            | Upsert idempotente de las unidades iniciales.                     |
+| `npm run db:sync-admins`     | Promueve a `admin` los emails de `ADMIN_EMAILS` existentes.       |
 | `npm run db:verify-security` | Gate fail-closed obligatorio en CI/deploy (triggers + DDL).       |
 | `npm run audit`              | `npm audit --omit=dev --audit-level=high`.                        |
 
@@ -261,10 +338,17 @@ Ver `.env.example`. Nunca se commitean valores reales.
 | `DATABASE_URL`           | Conexión MySQL runtime; en producción `compras_app` (solo DML).               |
 | `DATABASE_MIGRATION_URL` | Conexión de migrate/seed/verify (DDL + `TRIGGER`); en producción obligatoria. |
 | `DATABASE_ADMIN_URL`     | Admin **solo one-off** para `db:grants`; no se usa en `npm start`.            |
-| `BETTER_AUTH_SECRET`     | Secreto de auth; se completa en el slice de auth.                             |
-| `BETTER_AUTH_URL`        | URL pública de la app.                                                        |
-| `SMTP_*`                 | Envío de magic links; se completa después.                                    |
-| `ADMIN_EMAILS`           | Allowlist de administradores separada por comas.                              |
+| `BETTER_AUTH_SECRET`     | Secreto de firma de sesión/cookies; mínimo 32 chars y obligatorio en prod.    |
+| `BETTER_AUTH_URL`        | URL pública del frontend; obligatoria en producción.                          |
+| `TRUSTED_ORIGINS`        | Orígenes permitidos (coma); en prod default a `BETTER_AUTH_URL`.              |
+| `TRUSTED_PROXIES`        | IPs/CIDR de proxies confiables para `X-Forwarded-For` (default loopback).     |
+| `ALLOWED_EMAILS`         | Allowlist opcional de emails (coma); si se define, restringe el acceso.       |
+| `ADMIN_EMAILS`           | Emails con rol admin (coma).                                                  |
+| `SMTP_HOST`              | Host SMTP (`smtp.hostinger.com`); obligatorio en producción.                  |
+| `SMTP_PORT`              | Puerto SMTP (default `465`, TLS implícito).                                   |
+| `SMTP_USER`              | Usuario SMTP; obligatorio en producción.                                      |
+| `SMTP_PASSWORD`          | Password SMTP; obligatorio en producción.                                     |
+| `SMTP_FROM`              | Remitente del OTP; obligatorio en producción.                                 |
 
 ## Build y ejecución de producción
 
