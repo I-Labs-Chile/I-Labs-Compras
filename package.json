@@ -1,0 +1,38 @@
+{
+  "name": "i-labs-compras",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplicación interna de compras de i-labs",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "prepare": "npm run build -w @ilabs/compras-shared",
+    "dev": "npm run build -w @ilabs/compras-shared && concurrently -n api,web -c blue,magenta \"npm run dev -w @ilabs/compras-api\" \"npm run dev -w @ilabs/compras-web\"",
+    "build": "npm run build -w @ilabs/compras-shared && npm run build -w @ilabs/compras-api && npm run build -w @ilabs/compras-web",
+    "smoke": "node scripts/smoke.mjs",
+    "start": "npm run start -w @ilabs/compras-api",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run build -w @ilabs/compras-shared && npm run typecheck -w @ilabs/compras-api && npm run typecheck -w @ilabs/compras-web",
+    "test": "npm run build -w @ilabs/compras-shared && npm test -w @ilabs/compras-api",
+    "audit": "npm audit --omit=dev --audit-level=high"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

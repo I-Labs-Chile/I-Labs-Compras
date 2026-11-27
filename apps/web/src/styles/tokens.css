@@ -1,0 +1,118 @@
+/* ---------------------------------------------------------------------------
+ * Tokens visuales de i-labs · v1.0 (guidelines.md)
+ * El modo claro/oscuro se resuelve con light-dark(); data-theme lo fuerza.
+ * ------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light dark;
+
+  /* Marca y superficie */
+  --il-bg: light-dark(#f5f6f9, #0a0e22);
+  --il-surface: light-dark(#ffffff, #11163a);
+  --il-sunken: light-dark(#eef0f5, #0d1230);
+  --il-ink: light-dark(#11152f, #e9ecff);
+  --il-mut: light-dark(#5b6079, #9aa1c7);
+  --il-line: light-dark(#e1e4ec, #252b55);
+  --il-line2: light-dark(#cdd2dd, #343b6b);
+  --il-brand: light-dark(#0d2676, #8ea2ff);
+  --il-on-brand: light-dark(#ffffff, #0a0e22);
+  --il-rail: light-dark(#0d2676, #070b1f);
+  --il-rail-on: light-dark(#ffffff, #e9ecff);
+  --il-focus: #3be8fb;
+  --il-sel: light-dark(#e8edff, #1b2560);
+
+  /* Estados semánticos: --s-<x>, --s-<x>-bg, --s-<x>-ink */
+  --s-idle: light-dark(#6f7590, #9aa1c7);
+  --s-idle-bg: light-dark(#eef0f5, #1a2044);
+  --s-idle-ink: light-dark(#474c64, #c7cdef);
+
+  --s-active: light-dark(#0e9aa7, #4de3f2);
+  --s-active-bg: light-dark(#e0fafc, #082f38);
+  --s-active-ink: light-dark(#0a6b76, #9bf4fd);
+
+  --s-waiting: light-dark(#d97706, #ffb04d);
+  --s-waiting-bg: light-dark(#fff3e0, #3a2913);
+  --s-waiting-ink: light-dark(#8a4b00, #ffcf8a);
+
+  --s-attention: light-dark(#7c3aed, #b98cff);
+  --s-attention-bg: light-dark(#f3ecff, #2a1947);
+  --s-attention-ink: light-dark(#5b21b6, #dcc4ff);
+
+  --s-blocked: light-dark(#d92d3f, #ff7b8a);
+  --s-blocked-bg: light-dark(#fdecee, #3c161d);
+  --s-blocked-ink: light-dark(#a11427, #ffb3bd);
+
+  --s-done: light-dark(#1f9d55, #5fd98d);
+  --s-done-bg: light-dark(#e7f8ee, #0f2e1e);
+  --s-done-ink: light-dark(#146c3d, #a6efc2);
+
+  /* Espacio (base 4) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+
+  /* Radios */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* Elevación */
+  --shadow-e1: 0 1px 2px light-dark(rgb(17 21 47 / 8%), rgb(0 0 0 / 40%));
+  --shadow-e2: 0 4px 12px light-dark(rgb(17 21 47 / 12%), rgb(0 0 0 / 50%));
+  --shadow-e3: 0 16px 40px light-dark(rgb(17 21 47 / 20%), rgb(0 0 0 / 60%));
+
+  /* Tipografía */
+  --font-sans: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono:
+    'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --text-body: 14px;
+
+  /* Movimiento */
+  --d-instant: 80ms;
+  --d-fast: 140ms;
+  --d-base: 220ms;
+  --d-slow: 320ms;
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* Armazón */
+  --rail-w: 56px;
+  --topbar-h: 52px;
+
+  /* Densidad compacta (por defecto) */
+  --row-h: 36px;
+  --view-pad: 16px;
+  --btn-h: 34px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Densidad cómoda: solo cambia el espaciado. */
+:root[data-density='comfy'] {
+  --row-h: 46px;
+  --view-pad: 20px;
+  --btn-h: 44px;
+  --text-body: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-instant: 0ms;
+    --d-fast: 0ms;
+    --d-base: 0ms;
+    --d-slow: 0ms;
+  }
+}

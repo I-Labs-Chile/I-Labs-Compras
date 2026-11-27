@@ -1,0 +1,26 @@
+# Dependencias
+node_modules/
+
+# Compilados
+dist/
+build/
+*.tsbuildinfo
+
+# Entorno (nunca subir archivos con secretos)
+.env
+.env.*
+!.env.example
+
+# Cobertura y logs
+coverage/
+logs/
+*.log
+npm-debug.log*
+
+# Herramientas y sistema
+.vite/
+.cache/
+.DS_Store
+
+# Estado interno del pipeline
+state/
