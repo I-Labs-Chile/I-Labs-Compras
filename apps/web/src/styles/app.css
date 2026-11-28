@@ -648,6 +648,293 @@ a {
 }
 
 /* ---------------------------------------------------------------------------
+ * Solicitud: formulario y lista
+ * ------------------------------------------------------------------------- */
+
+.request-layout {
+  display: grid;
+  grid-template-columns: minmax(380px, 440px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.il-card {
+  overflow: hidden;
+  border: 1px solid var(--il-line);
+  border-radius: var(--r-lg);
+  background: var(--il-surface);
+  box-shadow: var(--shadow-e1);
+}
+
+.il-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--il-line);
+  background: var(--il-sunken);
+}
+
+.il-card__head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.il-card__body {
+  padding: var(--sp-4);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.span-2 {
+  grid-column: 1 / -1;
+}
+
+.il-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+fieldset.il-field {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.il-field > label,
+.il-field > legend {
+  padding: 0;
+  color: var(--il-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.il-field input,
+.il-field select,
+.il-field textarea {
+  width: 100%;
+  min-height: var(--btn-h);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--il-line2);
+  border-radius: var(--r-sm);
+  background: var(--il-surface);
+  color: var(--il-ink);
+  font-size: 16px;
+}
+
+.il-field textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.il-field input::placeholder,
+.il-field textarea::placeholder {
+  color: var(--il-mut);
+}
+
+.il-field input[aria-invalid='true'],
+.il-field select[aria-invalid='true'],
+.il-field textarea[aria-invalid='true'] {
+  border-color: var(--s-blocked);
+}
+
+.il-field input:disabled,
+.il-field select:disabled,
+.il-field textarea:disabled {
+  background: var(--il-sunken);
+  color: var(--il-mut);
+  cursor: not-allowed;
+}
+
+.il-field__hint {
+  margin: 0;
+  color: var(--il-mut);
+  font-size: 13px;
+}
+
+.il-field__error {
+  margin: 0;
+  color: var(--s-blocked-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.urgency {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+.urgency__option {
+  position: relative;
+}
+
+.urgency__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.urgency__option label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--btn-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--il-line2);
+  border-radius: var(--r-pill);
+  background: var(--il-surface);
+  color: var(--il-mut);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--d-fast) var(--ease-std),
+    border-color var(--d-fast) var(--ease-std),
+    color var(--d-fast) var(--ease-std);
+}
+
+.urgency__option label:hover {
+  background: var(--il-sunken);
+}
+
+.urgency__option input:checked + label {
+  border-color: var(--il-brand);
+  background: var(--il-sel);
+  color: var(--il-brand);
+}
+
+.urgency__option input:focus-visible + label {
+  outline: 2px solid var(--il-focus);
+  outline-offset: 2px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+
+.form-message {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--il-mut);
+  font-size: 13px;
+}
+
+.form-message--error {
+  color: var(--s-blocked-ink);
+  font-weight: 600;
+}
+
+.form-message--success {
+  color: var(--s-done-ink);
+  font-weight: 600;
+}
+
+.form-message--info {
+  color: var(--il-mut);
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request-row {
+  padding: var(--sp-3);
+  border: 1px solid var(--il-line);
+  border-radius: var(--r-md);
+  background: var(--il-surface);
+}
+
+.request-row__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.request-row__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.request-row__amount {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.request-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin-top: var(--sp-2);
+  color: var(--il-mut);
+  font-size: 13px;
+}
+
+.request-row__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-weight: 600;
+}
+
+.request-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.request-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--il-mut);
+  font-size: 13px;
+}
+
+.request-state p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------------
  * Ingreso con OTP y sesión
  * ------------------------------------------------------------------------- */
 
@@ -797,6 +1084,18 @@ a {
 /* ---------------------------------------------------------------------------
  * Responsive: bajo 760 px el rail pasa arriba y el tablero se desliza.
  * ------------------------------------------------------------------------- */
+
+@media (max-width: 980px) {
+  .request-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 760px) {
   .app-shell {
