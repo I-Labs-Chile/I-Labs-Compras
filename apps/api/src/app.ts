@@ -5,6 +5,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { registerAuthRoutes } from './auth/routes.js';
 import { pingDbCached } from './db/client.js';
 import { requestLogger } from './logger.js';
+import { registerMcpRoutes } from './mcp/index.js';
 import { registerAdminRequestRoutes } from './requests/admin-routes.js';
 import { registerRequestRoutes } from './requests/routes.js';
 
@@ -109,6 +110,8 @@ export function createApp(): Hono {
   registerRequestRoutes(app);
   // Lectura admin (tablero, lista y cerradas).
   registerAdminRequestRoutes(app);
+  // Servidor MCP stateless (tokens por Bearer, tools de lectura).
+  registerMcpRoutes(app);
 
   return app;
 }

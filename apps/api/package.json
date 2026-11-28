@@ -16,11 +16,13 @@
     "db:grants": "tsx src/db/grants.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:sync-admins": "tsx src/db/sync-admins.ts",
-    "db:verify-security": "tsx src/db/verify-security.ts"
+    "db:verify-security": "tsx src/db/verify-security.ts",
+    "mcp:token": "tsx src/mcp/token-cli.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@ilabs/compras-shared": "*",
+    "@modelcontextprotocol/server": "2.4.0",
     "better-auth": "^1.7.28",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",

@@ -148,7 +148,7 @@ async function checkSpa() {
 }
 
 async function checkReservedPaths() {
-  for (const pathname of ['/api/desconocida', '/mcp']) {
+  for (const pathname of ['/api/desconocida']) {
     const response = await fetch(`${baseUrl}${pathname}`);
     assert(response.status === 404, `${pathname} devolvió ${response.status}`);
     assert(
@@ -159,6 +159,26 @@ async function checkReservedPaths() {
     const body = await response.text();
     assert(!body.includes('id="root"'), `${pathname} devolvió la SPA`);
   }
+}
+
+async function checkMcp() {
+  const response = await fetch(`${baseUrl}/mcp`);
+  assert(response.status === 401, `GET /mcp sin token devolvió ${response.status}`);
+  assert(
+    response.headers.get('www-authenticate') === 'Bearer realm="compras"',
+    'GET /mcp sin token no devolvió WWW-Authenticate correcto',
+  );
+  assert(
+    response.headers.get('cache-control') === 'no-store',
+    'GET /mcp sin token no devolvió Cache-Control: no-store',
+  );
+
+  const contentType = response.headers.get('content-type') ?? '';
+  assert(contentType.includes('application/json'), 'GET /mcp sin token no devolvió JSON');
+
+  const body = await response.text();
+  assert(!body.includes('id="root"'), 'GET /mcp sin token devolvió la SPA');
+  assert(body.includes('unauthorized'), 'GET /mcp sin token no devolvió unauthorized');
 }
 
 async function checkTraversal() {
@@ -245,8 +265,9 @@ async function main() {
     await checkHealth();
     await checkSpa();
     await checkReservedPaths();
+    await checkMcp();
     await checkTraversal();
-    console.log('Smoke OK: health, CSP, SPA, rutas reservadas y traversal.');
+    console.log('Smoke OK: health, CSP, SPA, rutas reservadas, MCP sin token y traversal.');
   } catch (error) {
     if (logs.length > 0) {
       console.error('--- salida de la API ---');

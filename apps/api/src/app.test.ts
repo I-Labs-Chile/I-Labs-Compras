@@ -100,13 +100,20 @@ describe('rutas reservadas del servidor', () => {
     expect(response.status).toBe(404);
   });
 
-  it('no captura /mcp con la SPA', async () => {
+  it('/mcp responde 401 sin token y no cae en la SPA', async () => {
     const app = createApp();
     registerWebApp(app);
 
     const response = await app.request('/mcp');
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toBe('Bearer realm="compras"');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+
+    const body = await response.text();
+
+    expect(body).not.toContain('id="root"');
   });
 
   it('no captura variantes percent-encoded de /api', async () => {

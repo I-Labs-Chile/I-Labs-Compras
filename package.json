@@ -29,6 +29,7 @@
     "db:seed": "npm run db:seed -w @ilabs/compras-api",
     "db:sync-admins": "npm run db:sync-admins -w @ilabs/compras-api",
     "db:verify-security": "npm run db:verify-security -w @ilabs/compras-api",
+    "mcp:token": "npm run mcp:token -w @ilabs/compras-api --",
     "audit": "npm audit --omit=dev --audit-level=high"
   },
   "devDependencies": {

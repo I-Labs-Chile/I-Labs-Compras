@@ -303,6 +303,39 @@ export async function getPurchaseRequestDetail(
   };
 }
 
+/**
+ * Detalle para agentes admin (MCP): igual que `getPurchaseRequestDetail`
+ * pero sin chequeo de dueño. El control de acceso lo hace el scope
+ * `compras:read` del token antes de llamar a esta función.
+ */
+export async function getPurchaseRequestDetailForAdmin(
+  id: string,
+): Promise<GetPurchaseRequestResponse | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({ request: purchaseRequests, unitLabel: units.label })
+    .from(purchaseRequests)
+    .innerJoin(units, eq(purchaseRequests.unitId, units.id))
+    .where(eq(purchaseRequests.id, id))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  const events = await db
+    .select()
+    .from(purchaseRequestEvents)
+    .where(eq(purchaseRequestEvents.requestId, id))
+    .orderBy(asc(purchaseRequestEvents.createdAt), asc(purchaseRequestEvents.id))
+    .limit(EVENTS_MAX);
+
+  return {
+    request: toPurchaseRequestDto(row.request, row.unitLabel),
+    events: events.map(toPurchaseRequestEventDto),
+  };
+}
+
 export async function listActiveUnits(): Promise<UnitsResponse> {
   const rows = await getDb()
     .select({ id: units.id, label: units.label, sortOrder: units.sortOrder })
