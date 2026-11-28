@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { RequireAdmin } from './components/RequireAdmin';
 import { RequireAuth } from './components/RequireAuth';
 import { CerradasPage } from './pages/Cerradas';
 import { ComprasPage } from './pages/Compras';
@@ -39,8 +40,10 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/solicitud" replace />} />
           <Route path="solicitud" element={<SolicitudPage />} />
-          <Route path="compras" element={<ComprasPage />} />
-          <Route path="cerradas" element={<CerradasPage />} />
+          <Route element={<RequireAdmin />}>
+            <Route path="compras" element={<ComprasPage />} />
+            <Route path="cerradas" element={<CerradasPage />} />
+          </Route>
           <Route path="*" element={<NoEncontradaPage />} />
         </Route>
       </Route>

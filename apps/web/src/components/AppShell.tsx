@@ -147,6 +147,10 @@ function TopBar() {
 }
 
 export function AppShell() {
+  const session = authClient.useSession();
+  const isAdmin = session.data?.user.role === 'admin';
+  const visibleModules = isAdmin ? modules : modules.filter((module) => module.to === '/solicitud');
+
   return (
     <>
       <a className="skip-link" href="#contenido">
@@ -160,7 +164,7 @@ export function AppShell() {
           </div>
 
           <nav className="rail__nav" aria-label="Módulos">
-            {modules.map(({ to, label, icon: Icon }) => (
+            {visibleModules.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

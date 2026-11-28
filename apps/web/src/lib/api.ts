@@ -56,6 +56,41 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 /**
+ * Extrae `fields` del cuerpo de error 400 sin confiar en su forma. Es la misma
+ * forma que usa la API (`Record<campo, string[]>`) y devuelve solo el primer
+ * mensaje de cada campo.
+ */
+export function readApiFieldErrors(body: unknown): Record<string, string> {
+  if (typeof body !== 'object' || body === null) {
+    return {};
+  }
+
+  const { fields } = body as { fields?: unknown };
+
+  if (typeof fields !== 'object' || fields === null) {
+    return {};
+  }
+
+  const result: Record<string, string> = {};
+
+  for (const [name, value] of Object.entries(fields)) {
+    if (!Array.isArray(value)) {
+      continue;
+    }
+
+    const first = value.find(
+      (entry): entry is string => typeof entry === 'string' && entry.length > 0,
+    );
+
+    if (first !== undefined) {
+      result[name] = first;
+    }
+  }
+
+  return result;
+}
+
+/**
  * Cliente JSON del navegador. Usa la cookie de sesión del mismo origen y
  * respeta las cabeceras que pase quien llama (por ejemplo `Idempotency-Key`).
  */
