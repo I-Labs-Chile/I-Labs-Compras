@@ -1131,6 +1131,55 @@ fieldset.il-field {
   font-size: 12px;
 }
 
+/* ---------------------------------------------------------------------------
+ * Cerradas: tabla de historial y exportación
+ * ------------------------------------------------------------------------- */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.closed-table {
+  min-width: 1050px;
+}
+
+.closed-item {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.closed-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--il-mut);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.closed-comments {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.closed-actions {
+  display: flex;
+  justify-content: center;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

@@ -90,6 +90,45 @@ export function readApiFieldErrors(body: unknown): Record<string, string> {
   return result;
 }
 
+const FILENAME_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * Extrae un nombre de archivo seguro de `Content-Disposition`. Solo se aceptan
+ * caracteres `[A-Za-z0-9._-]`; cualquier otra cosa hace que se use el fallback.
+ */
+function filenameFromDisposition(header: string | null): string | null {
+  if (header === null) {
+    return null;
+  }
+
+  const utf8Match = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header);
+  const plainMatch = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  const raw = utf8Match?.[1] ?? plainMatch?.[1];
+
+  if (raw === undefined) {
+    return null;
+  }
+
+  let decoded = raw.trim();
+
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Si no es un valor percent-encoded válido se usa tal cual.
+  }
+
+  const base = decoded.split(/[\\/]/).pop() ?? '';
+  const cleaned = base.replace(/[^A-Za-z0-9._-]/g, '');
+
+  // Rechaza nombres que no son un archivo real: `.`, `..` o cualquier nombre
+  // oculto/relativo que empiece con punto.
+  if (cleaned === '.' || cleaned === '..' || cleaned.startsWith('.')) {
+    return null;
+  }
+
+  return FILENAME_PATTERN.test(cleaned) ? cleaned : null;
+}
+
 /**
  * Cliente JSON del navegador. Usa la cookie de sesión del mismo origen y
  * respeta las cabeceras que pase quien llama (por ejemplo `Idempotency-Key`).
@@ -122,4 +161,48 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   return body as T;
+}
+
+/**
+ * Descarga un archivo desde la API. Si la respuesta no es OK lanza `ApiError`
+ * con el cuerpo y `Retry-After`; si es OK dispara la descarga con un object URL
+ * temporal, sin abrir ventanas ni inyectar HTML.
+ */
+export async function apiDownload(path: string, fallbackFilename: string): Promise<void> {
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    headers: { accept: 'text/csv' },
+  });
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readBody(response),
+      parseRetryAfter(response.headers.get(RETRY_AFTER_HEADER)),
+    );
+  }
+
+  const blob = await response.blob();
+  const filename =
+    filenameFromDisposition(response.headers.get('content-disposition')) ?? fallbackFilename;
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.hidden = true;
+
+  document.body.appendChild(anchor);
+
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    // No revocamos en el mismo tick: algunos navegadores cancelan la descarga.
+    // Programamos la revocación para darle tiempo a iniciar.
+    window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+    }, 1000);
+  }
 }
