@@ -1312,7 +1312,7 @@ fieldset.il-field {
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   margin-top: var(--sp-6);
 }
 
@@ -1345,7 +1345,7 @@ fieldset.il-field {
 }
 
 .auth-message {
-  margin: 0;
+  margin: var(--sp-4) 0 0;
 }
 
 .auth-error,
@@ -1369,7 +1369,7 @@ fieldset.il-field {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-3);
 }
 
 .user-chip {
@@ -1421,6 +1421,14 @@ fieldset.il-field {
 @media (max-width: 560px) {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-card {
+    padding: var(--sp-6);
+  }
+
+  .auth-page {
+    padding: var(--sp-4);
   }
 }
 
