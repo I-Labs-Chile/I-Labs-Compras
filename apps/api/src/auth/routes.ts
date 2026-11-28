@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getEnv } from '../config/env.js';
+import { isTrustedOrigin } from '../http/origin.js';
 import { getClientIp } from './client-ip.js';
 import { isEmailAllowed, normalizeEmail } from './email.js';
 import { getAuth } from './index.js';
@@ -37,10 +38,6 @@ function normalizeRequestPath(pathname: string): string {
     .replace(/\/+$/, '');
 
   return normalized.length > 0 ? normalized : '/';
-}
-
-function isTrustedOrigin(origin: string | undefined, trustedOrigins: string[]): boolean {
-  return origin !== undefined && trustedOrigins.includes(origin);
 }
 
 /**

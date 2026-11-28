@@ -5,6 +5,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { registerAuthRoutes } from './auth/routes.js';
 import { pingDbCached } from './db/client.js';
 import { requestLogger } from './logger.js';
+import { registerRequestRoutes } from './requests/routes.js';
 
 const require = createRequire(import.meta.url);
 const pkg: unknown = require('../package.json');
@@ -103,6 +104,8 @@ export function createApp(): Hono {
 
   // Rutas de auth antes del fallback SPA (que se registra en index.ts).
   registerAuthRoutes(app);
+  // Solicitudes y unidades: después de auth y antes del fallback SPA.
+  registerRequestRoutes(app);
 
   return app;
 }
