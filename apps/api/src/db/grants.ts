@@ -19,7 +19,8 @@ import { loadLocalEnv } from '../config/load-env.js';
 
 await loadLocalEnv();
 
-const APP_USER = 'compras_app';
+const APP_USER = process.env['DATABASE_APP_USER']?.trim() || 'compras_app';
+const APP_USER_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
 
 const TABLE_GRANTS: { table: string; privileges: string[] }[] = [
   { table: 'purchase_requests', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
@@ -50,6 +51,12 @@ function quoteIdentifier(identifier: string): string {
 }
 
 async function main(): Promise<void> {
+  if (!APP_USER_PATTERN.test(APP_USER)) {
+    throw new Error(
+      `DATABASE_APP_USER inválido: "${APP_USER}". Debe matchear ^[A-Za-z0-9_]{1,32}$ (sin guiones, puntos ni espacios).`,
+    );
+  }
+
   const adminUrl = process.env['DATABASE_ADMIN_URL'];
 
   if (!adminUrl) {

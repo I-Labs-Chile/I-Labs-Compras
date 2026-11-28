@@ -1,6 +1,7 @@
 import { createPool, type RowDataPacket } from 'mysql2/promise';
 import { getEnv } from '../config/env.js';
 import { loadLocalEnv } from '../config/load-env.js';
+import { affectsDatabase, affectsTable, resolveExpectedDatabase } from './grant-utils.js';
 
 /**
  * Verificación obligatoria de seguridad de la base de datos (fail-closed).
@@ -24,7 +25,7 @@ import { loadLocalEnv } from '../config/load-env.js';
 
 await loadLocalEnv();
 
-const REQUIRED_DATABASE = 'compras';
+const REQUIRED_DATABASE = resolveExpectedDatabase(process.env['EXPECTED_DATABASE']);
 
 const REQUIRED_TRIGGERS = {
   purchase_request_events_no_update: 'UPDATE',
@@ -79,23 +80,6 @@ function parseGrant(line: string): { privileges: string[]; target: string } | nu
   const target = (match[2] ?? '').trim();
 
   return { privileges, target };
-}
-
-/** El grant afecta `*.*`, `<db>.*` o cualquier tabla de `<db>`. */
-function affectsDatabase(target: string, databaseName: string): boolean {
-  const normalized = target.replace(/`/g, '').toLowerCase();
-  const db = databaseName.toLowerCase();
-
-  return normalized === '*.*' || normalized === db || normalized.startsWith(`${db}.`);
-}
-
-/** El grant afecta `*.*`, `<db>.*` o una tabla puntual de `<db>`. */
-function affectsTable(target: string, databaseName: string, table: string): boolean {
-  const normalized = target.replace(/`/g, '').toLowerCase();
-  const db = databaseName.toLowerCase();
-  const tableName = table.toLowerCase();
-
-  return normalized === '*.*' || normalized === `${db}.*` || normalized === `${db}.${tableName}`;
 }
 
 async function main(): Promise<void> {
