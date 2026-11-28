@@ -6,7 +6,7 @@ import type {
   UpdatePurchaseRequestInput,
   UpdatePurchaseRequestResponse,
 } from '@ilabs/compras-shared';
-import { and, asc, desc, eq, gte, lt, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lt, lte, or, type SQL } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { purchaseRequestEvents, purchaseRequests, units } from '../db/schema.js';
 import { toPurchaseRequestDto } from './mapper.js';
@@ -275,7 +275,16 @@ export async function updatePurchaseRequest(
         version: plan.values.version,
       })
       .where(
-        and(eq(purchaseRequests.id, ctx.id), eq(purchaseRequests.version, row.request.version)),
+        and(
+          eq(purchaseRequests.id, ctx.id),
+          eq(purchaseRequests.version, row.request.version),
+          // Carrera con el cron: si `overdue_notified_at` cambió entre la
+          // lectura y el update (el cron marcó la fila), `affectedRows` será 0
+          // y se devuelve conflicto sin pisar la marca ni duplicar el evento.
+          row.request.overdueNotifiedAt === null
+            ? isNull(purchaseRequests.overdueNotifiedAt)
+            : eq(purchaseRequests.overdueNotifiedAt, row.request.overdueNotifiedAt),
+        ),
       );
 
     if (!updateResult || updateResult.affectedRows !== 1) {

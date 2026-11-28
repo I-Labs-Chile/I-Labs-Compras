@@ -17,7 +17,9 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:sync-admins": "tsx src/db/sync-admins.ts",
     "db:verify-security": "tsx src/db/verify-security.ts",
-    "mcp:token": "tsx src/mcp/token-cli.ts"
+    "mcp:token": "tsx src/mcp/token-cli.ts",
+    "cron:overdue": "tsx src/cron/overdue.ts",
+    "cron:overdue:prod": "NODE_ENV=production node dist/cron/overdue.js"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
