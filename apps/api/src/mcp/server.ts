@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/server';
 import type { AuthInfo } from '@modelcontextprotocol/server';
+import type { McpAuthInfo } from './auth.js';
 import { registerRequestTools } from './tools/requests.js';
 import { registerUnitTools } from './tools/units.js';
 
@@ -37,8 +38,13 @@ export function createComprasMcpServer(authInfo: AuthInfo | undefined): McpServe
     { maxToolInputElements: 50 },
   );
 
-  registerRequestTools(server, authInfo);
-  registerUnitTools(server, authInfo);
+  // El middleware enriquece `extra` con IP/User-Agent, pero el factory del SDK
+  // tipa el auth como `AuthInfo`. Las tools de escritura lo reciben como
+  // `McpAuthInfo` para acceder a esos metadatos.
+  const mcpAuth = authInfo as McpAuthInfo | undefined;
+
+  registerRequestTools(server, mcpAuth);
+  registerUnitTools(server, mcpAuth);
 
   return server;
 }

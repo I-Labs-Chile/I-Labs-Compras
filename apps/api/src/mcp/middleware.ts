@@ -91,6 +91,17 @@ export const requireMcpToken: MiddlewareHandler = async (c, next) => {
     return c.json({ error: 'rate_limited' }, 429);
   }
 
-  c.set('mcpAuth', auth);
+  // La IP y el User-Agent se agregan acá (no se loguean) para que las tools de
+  // escritura puedan dejar trazabilidad del cliente MCP.
+  const enriched: McpAuthInfo = {
+    ...auth,
+    extra: {
+      ...auth.extra,
+      ip: getClientIp(c),
+      userAgent: c.req.header('user-agent') ?? null,
+    },
+  };
+
+  c.set('mcpAuth', enriched);
   await next();
 };

@@ -7,7 +7,6 @@ import type {
   UpdatePurchaseRequestResponse,
 } from '@ilabs/compras-shared';
 import { and, asc, desc, eq, gte, lt, lte, or, type SQL } from 'drizzle-orm';
-import type { AuthenticatedUser } from '../auth/middleware.js';
 import { getDb } from '../db/client.js';
 import { purchaseRequestEvents, purchaseRequests, units } from '../db/schema.js';
 import { toPurchaseRequestDto } from './mapper.js';
@@ -207,11 +206,17 @@ export async function listProjectNames(): Promise<string[]> {
 
 const USER_AGENT_MAX_LENGTH = 512;
 
+/** Quién ejecuta la actualización: usuario humano o token de agente (MCP). */
+export interface PurchaseRequestActor {
+  type: 'user' | 'agent';
+  id: string;
+}
+
 export interface UpdatePurchaseRequestContext {
   id: string;
-  user: AuthenticatedUser;
+  actor: PurchaseRequestActor;
   input: UpdatePurchaseRequestInput;
-  ip: string;
+  ip: string | null;
   userAgent: string | null;
 }
 
@@ -279,8 +284,8 @@ export async function updatePurchaseRequest(
 
     await tx.insert(purchaseRequestEvents).values({
       requestId: ctx.id,
-      actorType: 'user',
-      actorId: ctx.user.email,
+      actorType: ctx.actor.type,
+      actorId: ctx.actor.id,
       action: plan.action,
       fromStatus: plan.fromStatus,
       toStatus: plan.toStatus,

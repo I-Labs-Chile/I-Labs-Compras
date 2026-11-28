@@ -29,6 +29,10 @@ const LAST_USED_THROTTLE_MS = 60_000;
 type McpTokenMetadata = {
   tokenId: string;
   tokenName: string;
+  /** IP del cliente, agregada por el middleware (nunca por `verifyMcpToken`). */
+  ip?: string;
+  /** User-Agent del cliente, agregado por el middleware. */
+  userAgent?: string | null;
 };
 
 /**

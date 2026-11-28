@@ -36,6 +36,7 @@ let adminPool: Pool | null = null;
 
 let readToken = '';
 let writeToken = '';
+let writeOnlyToken = '';
 let expiredToken = '';
 let revokedToken = '';
 
@@ -174,7 +175,10 @@ describe.skipIf(!hasDatabase || !hasAdmin)('MCP /mcp (integración)', () => {
     readToken = await insertToken('mcp-test-read', 'compras:read', {
       expiresAt: new Date(now + DAY_MS),
     });
-    writeToken = await insertToken('mcp-test-write', 'compras:write', {
+    writeToken = await insertToken('mcp-test-write', 'compras:read,compras:write', {
+      expiresAt: new Date(now + DAY_MS),
+    });
+    writeOnlyToken = await insertToken('mcp-test-write-only', 'compras:write', {
       expiresAt: new Date(now + DAY_MS),
     });
     expiredToken = await insertToken('mcp-test-expired', 'compras:read', {
@@ -225,6 +229,7 @@ describe.skipIf(!hasDatabase || !hasAdmin)('MCP /mcp (integración)', () => {
         'compras_list_requests',
         'compras_get_request',
         'compras_list_units',
+        'compras_update_request',
       ]),
     );
   });
@@ -241,7 +246,7 @@ describe.skipIf(!hasDatabase || !hasAdmin)('MCP /mcp (integración)', () => {
   });
 
   it('tools/call compras_list_units con token write-only falla por scope', async () => {
-    const response = await callTool(writeToken, 'compras_list_units', {}, '10.20.0.3');
+    const response = await callTool(writeOnlyToken, 'compras_list_units', {}, '10.20.0.3');
 
     expect(response.status).toBe(200);
 
@@ -281,6 +286,47 @@ describe.skipIf(!hasDatabase || !hasAdmin)('MCP /mcp (integración)', () => {
 
     expect(body.result?.isError).toBe(true);
     expect(body.result?.content?.[0]?.text).toContain('no encontrada');
+  });
+
+  it('compras_update_request con UUID inexistente devuelve tool error sin escribir', async () => {
+    const response = await callTool(
+      writeToken,
+      'compras_update_request',
+      {
+        id: '00000000-0000-0000-0000-000000000000',
+        version: 1,
+        status: 'en_revision',
+      },
+      '10.20.0.10',
+    );
+
+    expect(response.status).toBe(200);
+
+    const body = await readJson(response);
+
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content?.[0]?.text).toContain('no encontrada');
+  });
+
+  it('compras_update_request con token write-only falla por scope sin escribir', async () => {
+    const response = await callTool(
+      writeOnlyToken,
+      'compras_update_request',
+      {
+        id: '00000000-0000-0000-0000-000000000000',
+        version: 1,
+        status: 'en_revision',
+      },
+      '10.20.0.11',
+    );
+
+    expect(response.status).toBe(200);
+
+    const body = await readJson(response);
+
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.content?.[0]?.text).toContain('Permiso insuficiente');
+    expect(body.result?.content?.[0]?.text).toContain('compras:write y compras:read');
   });
 
   it('rechaza un token vencido con 401', async () => {

@@ -334,7 +334,7 @@ export function registerAdminRequestRoutes(app: Hono): void {
       try {
         const result = await updatePurchaseRequest({
           id,
-          user: c.get('authUser'),
+          actor: { type: 'user', id: c.get('authUser').email },
           input: parsed.data,
           ip: getClientIp(c),
           userAgent: c.req.header('user-agent') ?? null,
