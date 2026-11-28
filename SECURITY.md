@@ -255,13 +255,13 @@ Runbook obligatorio antes de cargar datos reales:
 ### Excepción aceptada — Hostinger shared (2026-11-28)
 
 En el deploy de Hostinger shared el único usuario de base disponible es
-`u602107752_app_compras` con `GRANT ALL` sobre su base y **sin** `GRANT OPTION`.
+`<runtime_user>` con `GRANT ALL` sobre su base y **sin** `GRANT OPTION`.
 No es posible crear un usuario runtime DML-only ni revocar el DDL sin un
 administrador de MySQL. Por eso se acepta de forma explícita y acotada una
 excepción al gate de DDL:
 
-- **DB:** `u602107752_app_compras`.
-- **Usuario runtime:** `u602107752_app_compras` con `GRANT ALL`.
+- **DB:** `<db_name>`.
+- **Usuario runtime:** `<runtime_user>` con `GRANT ALL`.
 - **Motivo:** Hostinger shared no permite `GRANT OPTION` ni un usuario
   DML-only.
 - **Decisión humana:** aceptada por el responsable el **2026-11-28** para el
@@ -276,7 +276,7 @@ excepción al gate de DDL:
 
   ```bash
   ALLOW_RUNTIME_DDL=1 \
-  EXPECTED_DATABASE=u602107752_app_compras \
+  EXPECTED_DATABASE="<db_name>" \
   NODE_ENV=development \
   node apps/api/dist/db/verify-security.js
   ```

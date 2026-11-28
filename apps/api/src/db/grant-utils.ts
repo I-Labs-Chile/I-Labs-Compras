@@ -2,7 +2,7 @@
  * Utilidades para interpretar los targets de `SHOW GRANTS`.
  *
  * MySQL escapa los guiones bajos de los identificadores en la salida de
- * `SHOW GRANTS` (por ejemplo `u602107752\_app\_compras`) y los encierra entre
+ * `SHOW GRANTS` (por ejemplo `u123456789\_app\_compras`) y los encierra entre
  * backticks. Si no se desescapa, un grant `ON \`db\_con\_prefijo\`.*` no
  * matchea contra el nombre real de la base y el gate de seguridad deja pasar
  * privilegios DDL. `normalizeGrantTarget` quita backticks y backslashes y

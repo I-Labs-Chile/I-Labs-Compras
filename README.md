@@ -4,10 +4,23 @@ Aplicación interna de compras de i-labs: solicitudes, tablero de compras y
 historial de solicitudes cerradas. Se despliega en `compras.i-labs.cl`
 (Hostinger Business) y solo debe ser usada por trabajadores de i-labs.
 
-> **Estado:** Slice 2 (esquema y base de datos). Hay shell visual, health
-> check, esquema MySQL con Drizzle, migraciones, seed de unidades, readiness y
-> CI con MySQL. Auth email OTP (Better Auth) implementada; API de solicitudes,
-> MCP y deploy todavía pendientes.
+> **Estado:** la app está desplegada y verificada en `compras.i-labs.cl`
+> (health/ready 200), con deploy por ZIP, DB migrada y MCP stateless operativo.
+> Pendientes: rotación de credenciales, cron diario, MFA admin y tests e2e.
+
+## Documentación
+
+La documentación vive en [`docs/`](docs/README.md): arquitectura, modelo de
+datos, auth, MCP, ADRs, formatos, convenciones, runbooks de deploy y
+rotación, estrategia de tests y bitácoras de sesión.
+
+- Empezar por: [docs/README.md](docs/README.md)
+- Seguridad y excepción de DDL: [SECURITY.md](SECURITY.md)
+- Reglas visuales: [guidelines.md](guidelines.md)
+
+> **Repo público:** ningún documento puede contener secretos, passwords,
+> tokens, IPs ni IDs de cuenta. Usá placeholders (`<db_name>`,
+> `<runtime_user>`, `<host>`, `<token>`).
 
 ## Stack
 

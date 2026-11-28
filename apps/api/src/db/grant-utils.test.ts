@@ -15,7 +15,7 @@ describe('normalizeGrantTarget', () => {
 
 describe('affectsDatabase', () => {
   it('detecta un prefijo de Hostinger con guiones bajos escapados', () => {
-    expect(affectsDatabase('`u602107752\\_app\\_compras`.*', 'u602107752_app_compras')).toBe(true);
+    expect(affectsDatabase('`u123456789\\_app\\_compras`.*', 'u123456789_app_compras')).toBe(true);
   });
 
   it('detecta el grant global *.*', () => {
