@@ -116,6 +116,21 @@ export const GetPurchaseRequestResponseSchema = z.object({
   events: z.array(PurchaseRequestEventSchema),
 });
 
+/**
+ * Tablero kanban del panel admin: cada columna trae las solicitudes más
+ * recientes del estado y `projects` alimenta el filtro de la UI.
+ */
+export const AdminRequestsBoardResponseSchema = z.object({
+  columns: z.object({
+    solicitado: z.array(PurchaseRequestSchema),
+    en_revision: z.array(PurchaseRequestSchema),
+    en_transito: z.array(PurchaseRequestSchema),
+    completado: z.array(PurchaseRequestSchema),
+  }),
+  projects: z.array(z.string()),
+  generatedAt: z.iso.datetime(),
+});
+
 export const UnitsResponseSchema = z.object({
   items: z.array(
     z.object({
@@ -132,4 +147,5 @@ export type PurchaseRequestEvent = z.infer<typeof PurchaseRequestEventSchema>;
 export type CreatePurchaseRequestResponse = z.infer<typeof CreatePurchaseRequestResponseSchema>;
 export type ListPurchaseRequestsResponse = z.infer<typeof ListPurchaseRequestsResponseSchema>;
 export type GetPurchaseRequestResponse = z.infer<typeof GetPurchaseRequestResponseSchema>;
+export type AdminRequestsBoardResponse = z.infer<typeof AdminRequestsBoardResponseSchema>;
 export type UnitsResponse = z.infer<typeof UnitsResponseSchema>;

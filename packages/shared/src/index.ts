@@ -10,6 +10,7 @@ export type { Currency, PurchaseStatus, UnitDefinition } from './domain.js';
 export { HealthResponseSchema } from './health.js';
 export type { HealthResponse } from './health.js';
 export {
+  AdminRequestsBoardResponseSchema,
   CreatePurchaseRequestResponseSchema,
   CreatePurchaseRequestSchema,
   GetPurchaseRequestResponseSchema,
@@ -19,6 +20,7 @@ export {
   UnitsResponseSchema,
 } from './requests.js';
 export type {
+  AdminRequestsBoardResponse,
   CreatePurchaseRequestInput,
   CreatePurchaseRequestResponse,
   GetPurchaseRequestResponse,

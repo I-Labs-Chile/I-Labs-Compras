@@ -1,4 +1,7 @@
-import { CreatePurchaseRequestSchema } from '@ilabs/compras-shared';
+import {
+  AdminRequestsBoardResponseSchema,
+  CreatePurchaseRequestSchema,
+} from '@ilabs/compras-shared';
 import { describe, expect, it } from 'vitest';
 
 const BASE = {
@@ -118,5 +121,64 @@ describe('CreatePurchaseRequestSchema', () => {
     expect(parse({ status: 'solicitado' }).success).toBe(false);
     expect(parse({ requesterId: 'otro' }).success).toBe(false);
     expect(parse({ version: 1 }).success).toBe(false);
+  });
+});
+
+const BOARD_REQUEST = {
+  id: 'req-1',
+  requesterEmail: 'persona@i-labs.cl',
+  itemName: 'Notebook',
+  purchaseUrl: null,
+  purpose: 'Reemplazo de equipo',
+  project: 'Operaciones',
+  estimatedTotal: '899990.00',
+  currency: 'CLP',
+  quantity: '1.000',
+  unitId: 'un',
+  unitLabel: 'Unidad',
+  urgency: 3,
+  status: 'solicitado',
+  estimatedDeliveryDate: null,
+  receiptNumber: null,
+  purchaseOrderNumber: null,
+  comments: null,
+  version: 1,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  completedAt: null,
+} as const;
+
+describe('AdminRequestsBoardResponseSchema', () => {
+  it('acepta columnas, proyectos y generatedAt', () => {
+    const result = AdminRequestsBoardResponseSchema.safeParse({
+      columns: {
+        solicitado: [BOARD_REQUEST],
+        en_revision: [],
+        en_transito: [],
+        completado: [],
+      },
+      projects: ['Operaciones'],
+      generatedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza columnas faltantes o generatedAt inválido', () => {
+    expect(
+      AdminRequestsBoardResponseSchema.safeParse({
+        columns: { solicitado: [] },
+        projects: [],
+        generatedAt: '2026-01-01T00:00:00.000Z',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      AdminRequestsBoardResponseSchema.safeParse({
+        columns: { solicitado: [], en_revision: [], en_transito: [], completado: [] },
+        projects: [],
+        generatedAt: 'no-es-fecha',
+      }).success,
+    ).toBe(false);
   });
 });

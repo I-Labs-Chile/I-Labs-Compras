@@ -18,6 +18,7 @@ import {
   type PurchaseRequestRow,
 } from '../db/schema.js';
 import { toPurchaseRequestDto, toPurchaseRequestEventDto } from './mapper.js';
+import { encodeCursor } from './query.js';
 
 const IDEMPOTENCY_OPERATION = 'create_purchase_request';
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -232,12 +233,6 @@ export async function createPurchaseRequest(
 
     throw error;
   }
-}
-
-function encodeCursor(createdAt: Date, id: string): string {
-  return Buffer.from(JSON.stringify({ createdAt: createdAt.toISOString(), id }), 'utf8').toString(
-    'base64url',
-  );
 }
 
 export async function listPurchaseRequests(

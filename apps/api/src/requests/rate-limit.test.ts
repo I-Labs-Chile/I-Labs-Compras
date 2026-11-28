@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { consumeCreateRequestRateLimit, resetCreateRequestRateLimit } from './rate-limit.js';
+import {
+  consumeAdminReadRateLimit,
+  consumeCreateRequestRateLimit,
+  resetAdminReadRateLimit,
+  resetCreateRequestRateLimit,
+} from './rate-limit.js';
 
 describe('rate limit de creación de solicitudes', () => {
   beforeEach(() => {
@@ -49,5 +54,73 @@ describe('rate limit de creación de solicitudes', () => {
     resetCreateRequestRateLimit();
 
     expect(consumeCreateRequestRateLimit('user-1').allowed).toBe(true);
+  });
+});
+
+describe('rate limit de lectura admin', () => {
+  beforeEach(() => {
+    resetAdminReadRateLimit();
+  });
+
+  afterEach(() => {
+    resetAdminReadRateLimit();
+  });
+
+  it('permite 120 lecturas de board en la ventana y bloquea la 121', () => {
+    for (let index = 0; index < 120; index += 1) {
+      const decision = consumeAdminReadRateLimit('admin-1', 'board');
+
+      expect(decision.allowed, `intento ${index + 1}`).toBe(true);
+      expect(decision.retryAfterSeconds).toBe(0);
+    }
+
+    const blocked = consumeAdminReadRateLimit('admin-1', 'board');
+
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('permite 5 exportaciones CSV y bloquea la 6', () => {
+    for (let index = 0; index < 5; index += 1) {
+      expect(consumeAdminReadRateLimit('admin-1', 'csv').allowed, `intento ${index + 1}`).toBe(
+        true,
+      );
+    }
+
+    const blocked = consumeAdminReadRateLimit('admin-1', 'csv');
+
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('los cupos son por usuario', () => {
+    for (let index = 0; index < 120; index += 1) {
+      consumeAdminReadRateLimit('admin-1', 'list');
+    }
+
+    expect(consumeAdminReadRateLimit('admin-1', 'list').allowed).toBe(false);
+    expect(consumeAdminReadRateLimit('admin-2', 'list').allowed).toBe(true);
+  });
+
+  it('los cupos son por kind', () => {
+    for (let index = 0; index < 120; index += 1) {
+      consumeAdminReadRateLimit('admin-1', 'board');
+    }
+
+    expect(consumeAdminReadRateLimit('admin-1', 'board').allowed).toBe(false);
+    expect(consumeAdminReadRateLimit('admin-1', 'closed').allowed).toBe(true);
+    expect(consumeAdminReadRateLimit('admin-1', 'csv').allowed).toBe(true);
+  });
+
+  it('reset limpia el estado entre tests', () => {
+    for (let index = 0; index < 120; index += 1) {
+      consumeAdminReadRateLimit('admin-1', 'board');
+    }
+
+    expect(consumeAdminReadRateLimit('admin-1', 'board').allowed).toBe(false);
+
+    resetAdminReadRateLimit();
+
+    expect(consumeAdminReadRateLimit('admin-1', 'board').allowed).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { getClientIp } from '../auth/client-ip.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireTrustedOrigin } from '../http/origin.js';
+import { parseCursor, parseLimit } from './query.js';
 import { consumeCreateRequestRateLimit } from './rate-limit.js';
 import {
   createPurchaseRequest,
@@ -16,64 +17,11 @@ import {
   hashIdempotencyKey,
   listActiveUnits,
   listPurchaseRequests,
-  type RequestCursor,
 } from './service.js';
 
 const CREATE_BODY_LIMIT_BYTES = 32 * 1024;
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 50;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CURSOR_MAX_LENGTH = 512;
-
-function parseLimit(raw: string | undefined): number | null {
-  if (raw === undefined) {
-    return DEFAULT_PAGE_SIZE;
-  }
-
-  if (!/^\d+$/.test(raw)) {
-    return null;
-  }
-
-  const value = Number(raw);
-
-  return value >= 1 && value <= MAX_PAGE_SIZE ? value : null;
-}
-
-function parseCursor(raw: string | undefined): RequestCursor | null | 'invalid' {
-  if (raw === undefined) {
-    return null;
-  }
-
-  if (raw.length === 0 || raw.length > CURSOR_MAX_LENGTH) {
-    return 'invalid';
-  }
-
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf8');
-    const value: unknown = JSON.parse(decoded);
-
-    if (typeof value !== 'object' || value === null) {
-      return 'invalid';
-    }
-
-    const record = value as { createdAt?: unknown; id?: unknown };
-
-    if (typeof record.createdAt !== 'string' || typeof record.id !== 'string') {
-      return 'invalid';
-    }
-
-    const createdAt = new Date(record.createdAt);
-
-    if (Number.isNaN(createdAt.getTime()) || record.id.length === 0 || record.id.length > 36) {
-      return 'invalid';
-    }
-
-    return { createdAt, id: record.id };
-  } catch {
-    return 'invalid';
-  }
-}
 
 export function registerRequestRoutes(app: Hono): void {
   app.post(

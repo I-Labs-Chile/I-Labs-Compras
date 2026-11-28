@@ -5,6 +5,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { registerAuthRoutes } from './auth/routes.js';
 import { pingDbCached } from './db/client.js';
 import { requestLogger } from './logger.js';
+import { registerAdminRequestRoutes } from './requests/admin-routes.js';
 import { registerRequestRoutes } from './requests/routes.js';
 
 const require = createRequire(import.meta.url);
@@ -106,6 +107,8 @@ export function createApp(): Hono {
   registerAuthRoutes(app);
   // Solicitudes y unidades: después de auth y antes del fallback SPA.
   registerRequestRoutes(app);
+  // Lectura admin (tablero, lista y cerradas).
+  registerAdminRequestRoutes(app);
 
   return app;
 }
