@@ -1,7 +1,9 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { RequireAuth } from './components/RequireAuth';
 import { CerradasPage } from './pages/Cerradas';
 import { ComprasPage } from './pages/Compras';
+import { LoginPage } from './pages/Login';
 import { SolicitudPage } from './pages/Solicitud';
 
 function NoEncontradaPage() {
@@ -31,12 +33,16 @@ function NoEncontradaPage() {
 export function App() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/solicitud" replace />} />
-        <Route path="solicitud" element={<SolicitudPage />} />
-        <Route path="compras" element={<ComprasPage />} />
-        <Route path="cerradas" element={<CerradasPage />} />
-        <Route path="*" element={<NoEncontradaPage />} />
+      <Route path="login" element={<LoginPage />} />
+
+      <Route element={<RequireAuth />}>
+        <Route element={<AppShell />}>
+          <Route index element={<Navigate to="/solicitud" replace />} />
+          <Route path="solicitud" element={<SolicitudPage />} />
+          <Route path="compras" element={<ComprasPage />} />
+          <Route path="cerradas" element={<CerradasPage />} />
+          <Route path="*" element={<NoEncontradaPage />} />
+        </Route>
       </Route>
     </Routes>
   );

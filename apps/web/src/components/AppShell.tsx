@@ -1,6 +1,16 @@
-import { Archive, ClipboardList, LayoutGrid, LogIn, Moon, Search, Sun } from 'lucide-react';
+import {
+  Archive,
+  ClipboardList,
+  LayoutGrid,
+  LogOut,
+  Moon,
+  Search,
+  Sun,
+  UserRound,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { authClient } from '../lib/auth-client';
 import { useApiStatus, type ApiStatus } from '../lib/useApiStatus';
 import { applyTheme, isDarkTheme, readStoredTheme, type ThemePreference } from '../lib/theme';
 
@@ -16,17 +26,57 @@ const apiStatusText: Record<ApiStatus, string> = {
   down: 'API sin conexión',
 };
 
+function roleLabel(user: { role?: unknown } | undefined): string | undefined {
+  const role = user?.role;
+
+  if (typeof role !== 'string' || role.length === 0) {
+    return undefined;
+  }
+
+  if (role === 'admin') {
+    return 'Admin';
+  }
+
+  if (role === 'user') {
+    return 'Usuario';
+  }
+
+  return role;
+}
+
 function TopBar() {
   const location = useLocation();
+  const navigate = useNavigate();
   const apiStatus = useApiStatus();
+  const session = authClient.useSession();
   const [theme, setTheme] = useState<ThemePreference>(readStoredTheme);
+  const [signingOut, setSigningOut] = useState(false);
 
   const currentModule = modules.find((item) => location.pathname.startsWith(item.to));
   const dark = isDarkTheme(theme);
+  const email = session.data?.user.email ?? '';
+  const role = roleLabel(session.data?.user);
 
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  async function handleSignOut() {
+    if (signingOut) {
+      return;
+    }
+
+    setSigningOut(true);
+
+    try {
+      await authClient.signOut();
+    } catch {
+      // Aunque falle el cierre remoto, se sale de la vista protegida.
+    } finally {
+      setSigningOut(false);
+      navigate('/login', { replace: true });
+    }
+  }
 
   return (
     <header className="topbar">
@@ -71,14 +121,25 @@ function TopBar() {
           {dark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
 
+        {email.length > 0 ? (
+          <div className="user-chip" title={email}>
+            <UserRound size={16} aria-hidden="true" />
+            <span className="user-chip__email">{email}</span>
+            {role !== undefined ? <span className="user-chip__role">{role}</span> : null}
+          </div>
+        ) : null}
+
         <button
           className="il-btn il-btn--ghost"
           type="button"
-          disabled
-          title="El ingreso con magic link se habilita en la próxima entrega"
+          onClick={() => {
+            void handleSignOut();
+          }}
+          disabled={signingOut}
+          title="Cerrar sesión"
         >
-          <LogIn size={16} aria-hidden="true" />
-          Ingresar
+          <LogOut size={16} aria-hidden="true" />
+          {signingOut ? 'Saliendo…' : 'Salir'}
         </button>
       </div>
     </header>

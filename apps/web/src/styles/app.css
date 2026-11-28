@@ -648,6 +648,153 @@ a {
 }
 
 /* ---------------------------------------------------------------------------
+ * Ingreso con OTP y sesión
+ * ------------------------------------------------------------------------- */
+
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: var(--sp-6) var(--sp-4);
+  background: var(--il-bg);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--sp-8);
+  border: 1px solid var(--il-line);
+  border-radius: var(--r-lg);
+  background: var(--il-surface);
+  box-shadow: var(--shadow-e2);
+}
+
+.auth-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.auth-brand {
+  margin: 0;
+  color: var(--il-brand);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.auth-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.auth-lead {
+  margin: 0;
+  color: var(--il-mut);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-6);
+}
+
+.auth-form label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-form input {
+  min-height: var(--btn-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--il-line2);
+  border-radius: var(--r-sm);
+  background: var(--il-surface);
+  color: var(--il-ink);
+  font-size: 16px;
+}
+
+.auth-form input.auth-code {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-hint {
+  margin: 0;
+  color: var(--il-mut);
+  font-size: 13px;
+}
+
+.auth-message {
+  margin: 0;
+}
+
+.auth-error,
+.auth-success {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+}
+
+.auth-error {
+  background: var(--s-blocked-bg);
+  color: var(--s-blocked-ink);
+}
+
+.auth-success {
+  background: var(--s-done-bg);
+  color: var(--s-done-ink);
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 260px;
+  min-height: var(--btn-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--il-line);
+  border-radius: var(--r-pill);
+  background: var(--il-sunken);
+  color: var(--il-ink);
+  font-size: 13px;
+}
+
+.user-chip svg {
+  flex: none;
+  color: var(--il-mut);
+}
+
+.user-chip__email {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.user-chip__role {
+  flex: none;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--il-sel);
+  color: var(--il-brand);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* ---------------------------------------------------------------------------
  * Responsive: bajo 760 px el rail pasa arriba y el tablero se desliza.
  * ------------------------------------------------------------------------- */
 
