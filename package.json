@@ -14,8 +14,9 @@
   ],
   "scripts": {
     "dev": "npm run build -w @ilabs/compras-shared && concurrently -n api,web -c blue,magenta \"npm run dev -w @ilabs/compras-api\" \"npm run dev -w @ilabs/compras-web\"",
-    "build": "npm run build -w @ilabs/compras-shared && npm run build -w @ilabs/compras-api && npm run build -w @ilabs/compras-web",
-    "build:hostinger": "npm ci --include=dev --legacy-peer-deps && npm run build",
+    "build": "node scripts/build.mjs",
+    "build:workspaces": "npm run build -w @ilabs/compras-shared && npm run build -w @ilabs/compras-api && npm run build -w @ilabs/compras-web",
+    "build:hostinger": "npm run build",
     "smoke": "node scripts/smoke.mjs",
     "start": "npm run start -w @ilabs/compras-api",
     "lint": "eslint .",

@@ -310,7 +310,7 @@ el trigger de `DELETE` (o usar un job admin auditado).
 | Script                       | Qué hace                                                          |
 | ---------------------------- | ----------------------------------------------------------------- |
 | `npm run dev`                | Compila `shared` y levanta API y web en paralelo.                 |
-| `npm run build`              | Compila `shared`, API y web.                                      |
+| `npm run build`              | Instala devDependencies si faltan y compila `shared`, API y web.  |
 | `npm run smoke`              | Levanta el build en 3111 y verifica health, SPA y headers.        |
 | `npm start`                  | Inicia la API en producción sirviendo `apps/web/dist`.            |
 | `npm run lint`               | ESLint sobre todo el repo.                                        |
@@ -361,11 +361,18 @@ npm start
 `npm start` levanta la API en modo producción y sirve `apps/web/dist` con
 fallback SPA. Las rutas `/api/*` y `/mcp` nunca devuelven el HTML de la SPA.
 
-En Hostinger el build se ejecuta con `npm run build:hostinger`: el panel corre
-la instalación con `NODE_ENV=production`, por lo que omite `devDependencies`
-(TypeScript, Vite, etc.). El script hace `npm ci --include=dev --legacy-peer-deps`
-antes de `npm run build`, forzando las devDependencies solo para compilar; el
-runtime no necesita `tsx` ni Vite.
+El comando de build es siempre `npm run build`. El panel de Hostinger ejecuta la
+instalación con `NODE_ENV=production`, por lo que omite `devDependencies`
+(TypeScript, Vite, etc.) y `tsc` no queda disponible. `npm run build` ejecuta
+`scripts/build.mjs`, que detecta si faltan `node_modules/.bin/tsc` o
+`node_modules/.bin/vite` y, solo en ese caso, corre
+`npm ci --include=dev --legacy-peer-deps` para forzar las devDependencies
+necesarias para compilar. Con las devDependencies ya presentes no reinstala:
+compila directamente los workspaces. `npm run build:hostinger` se mantiene como
+alias compatible de `npm run build`.
+
+El runtime de producción solo necesita la salida compilada: **no** requiere
+`tsx` ni Vite.
 
 ## CI
 
@@ -385,7 +392,7 @@ Hostinger Business con **integración GitHub** (push-to-deploy). Configurar en
 el panel:
 
 - Node.js 22.
-- Comando de build: `npm run build:hostinger`.
+- Comando de build: `npm run build` (alias compatible: `npm run build:hostinger`).
 - Comando de inicio: `npm start`.
 - Entry file: `apps/api/dist/index.js`.
 - Variables de entorno cargadas en el panel, nunca en el repo.
