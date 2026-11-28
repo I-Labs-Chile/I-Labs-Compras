@@ -81,17 +81,19 @@ export function resetCreateRequestRateLimit(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Rate limit de lectura admin
+// Rate limit de lectura/escritura admin
 // ---------------------------------------------------------------------------
 
 /**
- * `board`, `list` y `closed` tienen buckets independientes de 120/min cada uno;
- * `csv` tiene su propio bucket de 5/hora.
+ * `board`, `list`, `closed` y `write` tienen buckets independientes de 60 s;
+ * las lecturas permiten 120/min y las escrituras 60/min. `csv` tiene su propio
+ * bucket de 5/hora.
  */
-export type AdminReadKind = 'board' | 'list' | 'closed' | 'csv';
+export type AdminRateLimitKind = 'board' | 'list' | 'closed' | 'csv' | 'write';
 
 const ADMIN_READ_WINDOW_MS = 60 * 1000;
 const ADMIN_READ_MAX_REQUESTS = 120;
+const ADMIN_WRITE_MAX_REQUESTS = 60;
 const ADMIN_CSV_WINDOW_MS = 60 * 60 * 1000;
 const ADMIN_CSV_MAX_REQUESTS = 5;
 
@@ -133,16 +135,21 @@ function ensureAdminReadCapacity(now: number): void {
 }
 
 /**
- * Cupo de lectura admin por `kind` y usuario, ventana fija. `csv` tiene su
- * propio límite horario para no exponer exportaciones masivas.
+ * Cupo admin por `kind` y usuario, ventana fija. `csv` tiene su propio límite
+ * horario para no exponer exportaciones masivas y `write` un cupo menor que
+ * las lecturas.
  */
 export function consumeAdminReadRateLimit(
   userId: string,
-  kind: AdminReadKind,
+  kind: AdminRateLimitKind,
 ): AdminReadRateLimitDecision {
   const isCsv = kind === 'csv';
   const windowMs = isCsv ? ADMIN_CSV_WINDOW_MS : ADMIN_READ_WINDOW_MS;
-  const maxRequests = isCsv ? ADMIN_CSV_MAX_REQUESTS : ADMIN_READ_MAX_REQUESTS;
+  const maxRequests = isCsv
+    ? ADMIN_CSV_MAX_REQUESTS
+    : kind === 'write'
+      ? ADMIN_WRITE_MAX_REQUESTS
+      : ADMIN_READ_MAX_REQUESTS;
   const key = `${kind}:${userId}`;
   const now = Date.now();
   const bucket = adminReadBuckets.get(key);

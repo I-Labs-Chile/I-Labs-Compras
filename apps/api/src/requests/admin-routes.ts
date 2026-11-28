@@ -1,15 +1,22 @@
-import type {
-  AdminRequestsBoardResponse,
-  ListPurchaseRequestsResponse,
+import {
+  UpdatePurchaseRequestSchema,
+  type AdminRequestsBoardResponse,
+  type ListPurchaseRequestsResponse,
 } from '@ilabs/compras-shared';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { getClientIp } from '../auth/client-ip.js';
 import { requireAdmin } from '../auth/middleware.js';
+import { requireTrustedOrigin } from '../http/origin.js';
 import {
+  exportClosedRequests,
   getKanbanBoard,
   listAdminPurchaseRequests,
   listClosedPurchaseRequests,
+  updatePurchaseRequest,
   type AdminRequestFilters,
 } from './admin-service.js';
+import { buildClosedRequestsCsv } from './csv.js';
 import {
   DEFAULT_PAGE_SIZE,
   isValidDateRange,
@@ -20,7 +27,7 @@ import {
   parseStatus,
   parseUrgency,
 } from './query.js';
-import { consumeAdminReadRateLimit, type AdminReadKind } from './rate-limit.js';
+import { consumeAdminReadRateLimit, type AdminRateLimitKind } from './rate-limit.js';
 import type { RequestCursor } from './service.js';
 
 interface FieldErrors {
@@ -43,6 +50,10 @@ const URGENCY_MESSAGE = 'Debe ser un entero entre 1 y 5.';
 const PROJECT_MESSAGE = 'Debe ser un texto no vacío de hasta 120 caracteres.';
 const DATE_MESSAGE = 'Debe ser una fecha válida en formato YYYY-MM-DD.';
 const RANGE_MESSAGE = 'Debe ser mayor o igual a la fecha desde.';
+
+const PATCH_BODY_LIMIT_BYTES = 16 * 1024;
+const CSV_MAX_ROWS = 5_000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function buildAdminFilters(c: Context): {
   filters: AdminRequestFilters;
@@ -112,7 +123,7 @@ function buildAdminFilters(c: Context): {
   return { filters, fields };
 }
 
-function adminRateLimit(kind: AdminReadKind): MiddlewareHandler {
+function adminRateLimit(kind: AdminRateLimitKind): MiddlewareHandler {
   return async (c, next) => {
     const decision = consumeAdminReadRateLimit(c.get('authUser').id, kind);
 
@@ -248,4 +259,99 @@ export function registerAdminRequestRoutes(app: Hono): void {
       return c.json({ error: 'internal' }, 500);
     }
   });
+
+  app.get('/api/admin/requests/closed.csv', requireAdmin, adminRateLimit('csv'), async (c) => {
+    const fields: FieldErrors = {};
+
+    // Mismos filtros que `/closed`; `status`, `limit` y `cursor` no aplican.
+    const parsed = buildAdminFilters(c);
+    Object.assign(fields, parsed.fields);
+
+    if (Object.keys(fields).length > 0) {
+      return c.json({ error: 'invalid_request', fields }, 400);
+    }
+
+    try {
+      const result = await exportClosedRequests(parsed.filters, CSV_MAX_ROWS);
+
+      if (result.truncated) {
+        return c.json({ error: 'export_too_large' }, 413);
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const csv = buildClosedRequestsCsv(result.items);
+
+      return c.body(csv, 200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="compras-cerradas-${today}.csv"`,
+        'Cache-Control': 'no-store',
+      });
+    } catch {
+      return c.json({ error: 'internal' }, 500);
+    }
+  });
+
+  app.patch(
+    '/api/admin/requests/:id',
+    bodyLimit({
+      maxSize: PATCH_BODY_LIMIT_BYTES,
+      onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+    }),
+    requireTrustedOrigin,
+    requireAdmin,
+    adminRateLimit('write'),
+    async (c) => {
+      const id = c.req.param('id');
+
+      if (!UUID_PATTERN.test(id)) {
+        return c.json({ error: 'not_found' }, 404);
+      }
+
+      let payload: unknown;
+
+      try {
+        payload = await c.req.json();
+      } catch {
+        return c.json({ error: 'invalid_request', fields: {} }, 400);
+      }
+
+      const parsed = UpdatePurchaseRequestSchema.safeParse(payload);
+
+      if (!parsed.success) {
+        const flattened = parsed.error.flatten();
+        const formError = flattened.formErrors.at(0);
+
+        return c.json(
+          {
+            error: 'invalid_request',
+            fields: flattened.fieldErrors,
+            ...(formError !== undefined ? { message: formError } : {}),
+          },
+          400,
+        );
+      }
+
+      try {
+        const result = await updatePurchaseRequest({
+          id,
+          user: c.get('authUser'),
+          input: parsed.data,
+          ip: getClientIp(c),
+          userAgent: c.req.header('user-agent') ?? null,
+        });
+
+        if (result.kind === 'not_found') {
+          return c.json({ error: 'not_found' }, 404);
+        }
+
+        if (result.kind === 'conflict') {
+          return c.json({ error: 'conflict', currentVersion: result.currentVersion }, 409);
+        }
+
+        return c.json(result.response);
+      } catch {
+        return c.json({ error: 'internal' }, 500);
+      }
+    },
+  );
 }

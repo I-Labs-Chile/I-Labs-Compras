@@ -93,6 +93,30 @@ describe('rate limit de lectura admin', () => {
     expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
   });
 
+  it('permite 60 escrituras y bloquea la 61', () => {
+    for (let index = 0; index < 60; index += 1) {
+      const decision = consumeAdminReadRateLimit('admin-1', 'write');
+
+      expect(decision.allowed, `intento ${index + 1}`).toBe(true);
+      expect(decision.retryAfterSeconds).toBe(0);
+    }
+
+    const blocked = consumeAdminReadRateLimit('admin-1', 'write');
+
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('las escrituras no comparten cupo con las lecturas', () => {
+    for (let index = 0; index < 60; index += 1) {
+      consumeAdminReadRateLimit('admin-1', 'write');
+    }
+
+    expect(consumeAdminReadRateLimit('admin-1', 'write').allowed).toBe(false);
+    expect(consumeAdminReadRateLimit('admin-1', 'list').allowed).toBe(true);
+    expect(consumeAdminReadRateLimit('admin-1', 'board').allowed).toBe(true);
+  });
+
   it('los cupos son por usuario', () => {
     for (let index = 0; index < 120; index += 1) {
       consumeAdminReadRateLimit('admin-1', 'list');

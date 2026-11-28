@@ -92,6 +92,54 @@ export const PurchaseRequestSchema = z.object({
   completedAt: z.iso.datetime().nullable(),
 });
 
+/**
+ * Campo de trazabilidad editable por el admin: recorta espacios, convierte el
+ * string vacío (o solo espacios) en `null` y limita el largo. Opcional para
+ * distinguir "no enviado" de "limpiar a null".
+ */
+function OptionalNullableTrimmedString(max: number) {
+  return z
+    .preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+      z.string().trim().max(max).nullable(),
+    )
+    .optional();
+}
+
+/**
+ * Contrato de actualización admin. `version` es obligatorio para concurrencia
+ * optimista; el resto de campos es opcional pero debe venir al menos uno.
+ * `.strict()` rechaza cualquier campo fuera del contrato.
+ */
+export const UpdatePurchaseRequestSchema = z
+  .object({
+    version: z.number().int().min(1),
+    status: z.enum(PURCHASE_STATUSES).optional(),
+    estimatedDeliveryDate: z
+      .preprocess(
+        (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+        z.iso.date().nullable(),
+      )
+      .optional(),
+    receiptNumber: OptionalNullableTrimmedString(64),
+    purchaseOrderNumber: OptionalNullableTrimmedString(64),
+    comments: OptionalNullableTrimmedString(2000),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.status !== undefined ||
+      value.estimatedDeliveryDate !== undefined ||
+      value.receiptNumber !== undefined ||
+      value.purchaseOrderNumber !== undefined ||
+      value.comments !== undefined,
+    'Debe incluir al menos un campo además de version.',
+  );
+
+export const UpdatePurchaseRequestResponseSchema = z.object({
+  request: PurchaseRequestSchema,
+});
+
 export const PurchaseRequestEventSchema = z.object({
   id: z.number().int(),
   action: z.string(),
@@ -142,6 +190,8 @@ export const UnitsResponseSchema = z.object({
 });
 
 export type CreatePurchaseRequestInput = z.infer<typeof CreatePurchaseRequestSchema>;
+export type UpdatePurchaseRequestInput = z.infer<typeof UpdatePurchaseRequestSchema>;
+export type UpdatePurchaseRequestResponse = z.infer<typeof UpdatePurchaseRequestResponseSchema>;
 export type PurchaseRequest = z.infer<typeof PurchaseRequestSchema>;
 export type PurchaseRequestEvent = z.infer<typeof PurchaseRequestEventSchema>;
 export type CreatePurchaseRequestResponse = z.infer<typeof CreatePurchaseRequestResponseSchema>;

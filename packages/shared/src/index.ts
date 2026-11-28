@@ -18,6 +18,8 @@ export {
   PurchaseRequestEventSchema,
   PurchaseRequestSchema,
   UnitsResponseSchema,
+  UpdatePurchaseRequestResponseSchema,
+  UpdatePurchaseRequestSchema,
 } from './requests.js';
 export type {
   AdminRequestsBoardResponse,
@@ -28,4 +30,6 @@ export type {
   PurchaseRequest,
   PurchaseRequestEvent,
   UnitsResponse,
+  UpdatePurchaseRequestInput,
+  UpdatePurchaseRequestResponse,
 } from './requests.js';
