@@ -361,6 +361,12 @@ npm start
 `npm start` levanta la API en modo producción y sirve `apps/web/dist` con
 fallback SPA. Las rutas `/api/*` y `/mcp` nunca devuelven el HTML de la SPA.
 
+En Hostinger el build se ejecuta con `npm run build:hostinger`: el panel corre
+la instalación con `NODE_ENV=production`, por lo que omite `devDependencies`
+(TypeScript, Vite, etc.). El script hace `npm ci --include=dev --legacy-peer-deps`
+antes de `npm run build`, forzando las devDependencies solo para compilar; el
+runtime no necesita `tsx` ni Vite.
+
 ## CI
 
 `.github/workflows/ci.yml` corre en Node 22 con un servicio `mysql:8.4`
@@ -379,8 +385,9 @@ Hostinger Business con **integración GitHub** (push-to-deploy). Configurar en
 el panel:
 
 - Node.js 22.
-- Comando de build: `npm ci && npm run build`.
+- Comando de build: `npm run build:hostinger`.
 - Comando de inicio: `npm start`.
+- Entry file: `apps/api/dist/index.js`.
 - Variables de entorno cargadas en el panel, nunca en el repo.
 - Base MySQL `compras` y usuario `compras_app` con permisos solo sobre
   `compras.*`, **sin DDL** (a verificar en el slice de deploy).
