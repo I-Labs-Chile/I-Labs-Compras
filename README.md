@@ -145,8 +145,9 @@ solo al usarla.
   admins que ya no figuran en la lista conservan su rol y se cambian a mano.
 - `npm run db:verify-security` es **obligatorio en deploy/CI y fail-closed**:
   falla con exit 1 si faltan triggers, si el evento/timing/cuerpo no contiene
-  `SIGNAL SQLSTATE '45000'`, si el runtime conserva DDL, si las conexiones
-  apuntan a bases distintas o si la base no es `compras`. Como el runtime
+  `SIGNAL SQLSTATE '45000'`, si el runtime conserva DDL (salvo la excepción
+  explícita `ALLOW_RUNTIME_DDL=1`), si las conexiones apuntan a bases distintas
+  o si la base no es `compras`. Como el runtime
   (`compras_app`) no tiene privilegio `TRIGGER` y `information_schema.TRIGGERS`
   le devuelve vacío, los triggers se consultan con
   **`DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL`** (migrador/admin). El
@@ -184,7 +185,9 @@ solo al usarla.
    detiene** (fail-closed): hay que decidir entre VPS, base gestionada con
    admin o un administrador puntual para la migración.
 6. Si Hostinger no permite quitar DDL al runtime, **no se deben cargar datos
-   reales**. La decisión queda pendiente y bloquea el deploy.
+   reales** hasta decidir entre VPS/DB gestionada o aceptar explícitamente una
+   garantía DML-only. La excepción aceptada para Hostinger shared está
+   documentada en [SECURITY.md](SECURITY.md#excepción-aceptada--hostinger-shared-2026-11-28).
 
 **Tres roles de base de datos (producción):**
 
@@ -412,6 +415,14 @@ el panel:
   deploy se detiene. Hay que decidir entre VPS, DB gestionada con admin, admin
   puntual de DB, o aceptar explícitamente una garantía DML-only; no se cargan
   datos reales hasta resolverlo.
+
+**Excepción Hostinger shared (2026-11-28):** el único usuario de base disponible
+tiene `GRANT ALL` y no hay `GRANT OPTION`, así que no se puede crear un runtime
+DML-only. El gate se puede ejecutar una vez con `ALLOW_RUNTIME_DDL=1` para el
+deploy de ese día: el flag solo convierte el DDL del runtime en advertencia,
+mientras que los triggers, el nombre de base y las URLs se siguen verificando y
+la CI permanece fail-closed sin el flag. Detalle, riesgo y compensaciones en
+[SECURITY.md](SECURITY.md#excepción-aceptada--hostinger-shared-2026-11-28).
 
 El deploy real, la verificación de aislamiento, el smoke test en
 `compras.i-labs.cl` y la configuración de dominio quedan para el slice de

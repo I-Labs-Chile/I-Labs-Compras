@@ -33,6 +33,16 @@ export function affectsTable(target: string, databaseName: string, table: string
 }
 
 /**
+ * Excepción explícita para deploys donde no se puede crear un usuario runtime
+ * DML-only (por ejemplo Hostinger shared sin `GRANT OPTION`). Solo el valor
+ * exacto `'1'` habilita el flag; cualquier otro valor (incluido `'0'`,
+ * `'true'`, vacío o `undefined`) mantiene el gate fail-closed.
+ */
+export function isRuntimeDdlAllowed(value: string | undefined): boolean {
+  return value === '1';
+}
+
+/**
  * Resuelve la base esperada desde `EXPECTED_DATABASE`. Default `compras`.
  * Solo admite nombres de base simples; un valor con guiones, puntos u otros
  * caracteres se rechaza para que el gate no valide contra un nombre raro.

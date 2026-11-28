@@ -1,7 +1,12 @@
 import { createPool, type RowDataPacket } from 'mysql2/promise';
 import { getEnv } from '../config/env.js';
 import { loadLocalEnv } from '../config/load-env.js';
-import { affectsDatabase, affectsTable, resolveExpectedDatabase } from './grant-utils.js';
+import {
+  affectsDatabase,
+  affectsTable,
+  isRuntimeDdlAllowed,
+  resolveExpectedDatabase,
+} from './grant-utils.js';
 
 /**
  * Verificación obligatoria de seguridad de la base de datos (fail-closed).
@@ -16,6 +21,12 @@ import { affectsDatabase, affectsTable, resolveExpectedDatabase } from './grant-
  * `DROP TRIGGER` y romper append-only. Por eso `db:grants` (o provisioning
  * equivalente del panel) es obligatorio antes del deploy.
  *
+ * Excepción explícita: si `ALLOW_RUNTIME_DDL=1`, el DDL del runtime deja de
+ * ser fatal y pasa a ser una advertencia fuerte. Es un escape aceptado para
+ * un one-off de Hostinger shared donde no se puede crear un usuario DML-only.
+ * El flag NO salta los chequeos de triggers, nombre de base ni URLs: solo
+ * convierte el DDL en advertencia.
+ *
  * Se usan dos conexiones:
  *   - migrador/admin (`DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL`): lee
  *     `information_schema.TRIGGERS` con `ACTION_STATEMENT` y valida triggers.
@@ -26,6 +37,7 @@ import { affectsDatabase, affectsTable, resolveExpectedDatabase } from './grant-
 await loadLocalEnv();
 
 const REQUIRED_DATABASE = resolveExpectedDatabase(process.env['EXPECTED_DATABASE']);
+const ALLOW_RUNTIME_DDL = isRuntimeDdlAllowed(process.env['ALLOW_RUNTIME_DDL']);
 
 const REQUIRED_TRIGGERS = {
   purchase_request_events_no_update: 'UPDATE',
@@ -211,7 +223,7 @@ async function main(): Promise<void> {
       }
     }
 
-    if (ddlGrants.length > 0) {
+    if (ddlGrants.length > 0 && !ALLOW_RUNTIME_DDL) {
       errors.push(
         'El runtime conserva privilegios DDL: puede TRUNCATE o DROP TRIGGER y romper append-only.',
       );
@@ -221,22 +233,53 @@ async function main(): Promise<void> {
       }
     }
 
-    if (eventWriteGrants.length === 0) {
-      console.log(
-        '[db:verify-security] Grants del runtime acotados (sin DDL ni escritura de auditoría).',
-      );
-    } else if (ddlGrants.length === 0) {
-      // Sin DDL el trigger sigue bloqueando DML fila a fila; se advierte.
+    if (ddlGrants.length > 0 && ALLOW_RUNTIME_DDL) {
       console.warn(
-        '[db:verify-security] ADVERTENCIA: el runtime conserva UPDATE/DELETE sobre purchase_request_events:',
+        '[db:verify-security] EXCEPCIÓN ACEPTADA: runtime con DDL (ALLOW_RUNTIME_DDL=1).',
+      );
+      console.warn(
+        '  Los triggers append-only siguen activos, pero el runtime podría dropearlos o hacer TRUNCATE.',
       );
 
-      for (const line of eventWriteGrants) {
-        console.warn(`  - ${line}`);
+      for (const line of ddlGrants) {
+        console.warn(`  - grant DDL: ${line}`);
       }
 
       console.warn(
-        '  Los triggers bloquean la auditoría fila a fila; aun así, db:grants debería revocarlos.',
+        '  Excepción one-off de Hostinger shared: nunca en CI ni en el entorno persistente de la app.',
+      );
+    }
+
+    if (eventWriteGrants.length > 0) {
+      if (ddlGrants.length === 0) {
+        // Sin DDL el trigger sigue bloqueando DML fila a fila; se advierte.
+        console.warn(
+          '[db:verify-security] ADVERTENCIA: el runtime conserva UPDATE/DELETE sobre purchase_request_events:',
+        );
+
+        for (const line of eventWriteGrants) {
+          console.warn(`  - ${line}`);
+        }
+
+        console.warn(
+          '  Los triggers bloquean la auditoría fila a fila; aun así, db:grants debería revocarlos.',
+        );
+      } else {
+        console.warn(
+          '[db:verify-security] ADVERTENCIA: con DDL habilitado, el runtime también puede UPDATE/DELETE sobre purchase_request_events:',
+        );
+
+        for (const line of eventWriteGrants) {
+          console.warn(`  - ${line}`);
+        }
+
+        console.warn(
+          '  Solo los triggers bloquean la auditoría fila a fila; el runtime podría dropearlos.',
+        );
+      }
+    } else if (ddlGrants.length === 0) {
+      console.log(
+        '[db:verify-security] Grants del runtime acotados (sin DDL ni escritura de auditoría).',
       );
     }
 

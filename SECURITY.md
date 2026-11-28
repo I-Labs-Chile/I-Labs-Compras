@@ -34,14 +34,16 @@ está en producción.
   (`ALL` sobre `compras.*`, sin `GRANT OPTION`). `db:grants` (o un provisioning
   equivalente del panel) es **obligatorio antes del deploy**: revoca el DDL del
   runtime y aplica grants por tabla con `DATABASE_ADMIN_URL` en un shell
-  one-off. Sin ese paso el runtime conserva DDL y el gate falla.
+  one-off. Sin ese paso el runtime conserva DDL y el gate falla (salvo la
+  excepción one-off `ALLOW_RUNTIME_DDL=1` documentada más abajo).
 - `db:verify-security` es **obligatorio en deploy/CI y fail-closed**. Se
   ejecuta con `DATABASE_MIGRATION_URL` o `DATABASE_ADMIN_URL` para leer
   `information_schema.TRIGGERS` (el runtime `compras_app` **no** tiene
   privilegio `TRIGGER` y no puede verlos) y con `DATABASE_URL` para revisar
   grants y `DATABASE()`. Falla con exit 1 si falta un trigger, si su
   evento/timing/cuerpo no incluye `SIGNAL SQLSTATE '45000'`, si el runtime
-  conserva DDL o si las conexiones no apuntan a la base `compras`.
+  conserva DDL (salvo `ALLOW_RUNTIME_DDL=1`) o si las conexiones no apuntan a
+  la base `compras`.
 - `DATABASE_ADMIN_URL` se usa **solo en un shell one-off** de mantenimiento,
   nunca en el entorno persistente de `npm start`.
 - La CI no recibe secretos reales: solo ejecuta build, lint, tests y auditoría.
@@ -226,7 +228,9 @@ se ejecutan con el migrador/admin o un cron acotado:
 - el cuerpo normalizado no contiene `SIGNAL SQLSTATE '45000'` (un trigger no-op
   con el nombre correcto falla);
 - el runtime conserva DDL (`ALL PRIVILEGES`, `CREATE`, `ALTER`, `DROP`,
-  `INDEX`, `REFERENCES`, `TRIGGER`) sobre `*.*`, `compras.*` o las tablas;
+  `INDEX`, `REFERENCES`, `TRIGGER`) sobre `*.*`, `compras.*` o las tablas,
+  **salvo** que se ejecute con `ALLOW_RUNTIME_DDL=1` (excepción one-off
+  documentada abajo);
 - `DATABASE()` del migrador/admin y del runtime difieren, o no es `compras`;
 - falta `DATABASE_MIGRATION_URL`/`DATABASE_ADMIN_URL` o `DATABASE_URL`.
 
@@ -244,8 +248,47 @@ Runbook obligatorio antes de cargar datos reales:
 6. Si el usuario de migración no puede crear triggers, o si Hostinger no
    permite quitar DDL al runtime, el deploy se detiene. Hay que decidir entre
    VPS, base gestionada con admin, un administrador puntual de DB, o aceptar
-   explícitamente una garantía **DML-only**. Hasta tomar esa decisión **no se
-   cargan datos reales**.
+   explícitamente una garantía **DML-only**. La excepción aceptada para
+   Hostinger shared se documenta en la subsección siguiente; hasta tomarla
+   **no se cargan datos reales**.
+
+### Excepción aceptada — Hostinger shared (2026-11-28)
+
+En el deploy de Hostinger shared el único usuario de base disponible es
+`u602107752_app_compras` con `GRANT ALL` sobre su base y **sin** `GRANT OPTION`.
+No es posible crear un usuario runtime DML-only ni revocar el DDL sin un
+administrador de MySQL. Por eso se acepta de forma explícita y acotada una
+excepción al gate de DDL:
+
+- **DB:** `u602107752_app_compras`.
+- **Usuario runtime:** `u602107752_app_compras` con `GRANT ALL`.
+- **Motivo:** Hostinger shared no permite `GRANT OPTION` ni un usuario
+  DML-only.
+- **Decisión humana:** aceptada por el responsable el **2026-11-28** para el
+  deploy de ese día.
+- **Riesgo:** el runtime puede ejecutar DDL (`CREATE`/`ALTER`/`DROP`),
+  `TRUNCATE` y `DROP TRIGGER`. Los triggers de auditoría protegen **fila a
+  fila** (`UPDATE`/`DELETE`), pero no las operaciones DDL.
+- **Compensaciones:** triggers append-only, backups, WAF/allowlist si aplica,
+  revisión de código, rotación de credenciales y plan de migración a VPS o base
+  gestionada con admin.
+- **Cómo se ejecuta (one-off, no persistente):**
+
+  ```bash
+  ALLOW_RUNTIME_DDL=1 \
+  EXPECTED_DATABASE=u602107752_app_compras \
+  NODE_ENV=development \
+  node apps/api/dist/db/verify-security.js
+  ```
+
+  También requiere `DATABASE_URL` y `DATABASE_MIGRATION_URL` o
+  `DATABASE_ADMIN_URL`. El flag solo convierte el DDL del runtime en
+  advertencia: **no** omite los chequeos de triggers, nombre de base ni URLs
+  faltantes.
+
+- **CI y runtime persistente:** siguen fail-closed; sin `ALLOW_RUNTIME_DDL=1`
+  el DDL del runtime es fatal. El flag nunca se define en el entorno de
+  `npm start` ni en CI.
 
 La **purga de auditoría** por retención se hace con un procedimiento de
 mantenimiento admin auditado (drop temporal de los triggers o un job con el

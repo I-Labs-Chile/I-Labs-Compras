@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   affectsDatabase,
   affectsTable,
+  isRuntimeDdlAllowed,
   normalizeGrantTarget,
   resolveExpectedDatabase,
 } from './grant-utils.js';
@@ -53,6 +54,18 @@ describe('affectsTable', () => {
     expect(
       affectsTable('`otra`.`purchase_request_events`', 'compras', 'purchase_request_events'),
     ).toBe(false);
+  });
+});
+
+describe('isRuntimeDdlAllowed', () => {
+  it('solo habilita la excepción con el valor exacto "1"', () => {
+    expect(isRuntimeDdlAllowed('1')).toBe(true);
+  });
+
+  it('mantiene el gate fail-closed con "0", otros valores o undefined', () => {
+    for (const value of ['0', 'true', 'yes', '', ' 1 ', undefined]) {
+      expect(isRuntimeDdlAllowed(value), String(value)).toBe(false);
+    }
   });
 });
 
