@@ -14,11 +14,12 @@ function hasBinary(name) {
   return existsSync(path.join(binDir, name));
 }
 
-function runNpm(args) {
+function runNpm(args, env = process.env) {
   const result = spawnSync('npm', args, {
     cwd: rootDir,
     stdio: 'inherit',
     shell: process.platform === 'win32',
+    env,
   });
 
   if (result.error) {
@@ -46,5 +47,11 @@ if (missingBinaries.length > 0) {
   console.log('[build] devDependencies presentes: omitiendo reinstalación.');
 }
 
+// Rolldown (Vite 8) inicializa un thread pool global que falla con
+// "Resource temporarily unavailable" en hosts con pocos hilos (ej. Hostinger).
+// Limitamos el pool con RAYON_NUM_THREADS=1 salvo que el entorno ya lo defina.
 console.log('[build] compilando workspaces...');
-runNpm(['run', 'build:workspaces']);
+runNpm(['run', 'build:workspaces'], {
+  ...process.env,
+  RAYON_NUM_THREADS: process.env.RAYON_NUM_THREADS ?? '1',
+});
